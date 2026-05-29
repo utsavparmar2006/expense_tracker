@@ -5,6 +5,8 @@ import * as db from './db.js';
 import authRoutes from './routes/authRoutes.js';
 import categoryRoutes from './routes/categoryRoutes.js';
 import productRoutes from './routes/productRoutes.js';
+import customerRoutes from './routes/customerRoutes.js';
+import orderRoutes from './routes/orderRoutes.js';
 import errorHandler from './middleware/errorHandler.js';
 import { config } from './config/env.js';
 
@@ -43,6 +45,8 @@ app.get('/api/health', async (req, res, next) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/categories', categoryRoutes);
 app.use('/api/products', productRoutes);
+app.use('/api/customers', customerRoutes);
+app.use('/api/orders', orderRoutes);
 
 // 5. Centralized Error Handling Middleware (must be registered last)
 app.use(errorHandler);

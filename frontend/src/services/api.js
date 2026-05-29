@@ -221,4 +221,127 @@ export const authService = {
       });
     },
   },
+
+  /**
+   * Customer CRM API operations
+   */
+  customerService: {
+    async getAll(accessToken) {
+      return request('/customers', {
+        method: 'GET',
+        headers: {
+          'Authorization': `Bearer ${accessToken}`,
+        },
+      });
+    },
+    async create(accessToken, customerData) {
+      return request('/customers', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({
+          first_name: customerData.firstName,
+          last_name: customerData.lastName || null,
+          email: customerData.email || null,
+          phone: customerData.phone || null,
+          address: customerData.address || null,
+          city: customerData.city || null,
+          state: customerData.state || null,
+          country: customerData.country || null,
+          postal_code: customerData.postalCode || null
+        }),
+      });
+    },
+    async update(accessToken, id, customerData) {
+      return request(`/customers/${id}`, {
+        method: 'PUT',
+        headers: {
+          'Authorization': `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({
+          first_name: customerData.firstName,
+          last_name: customerData.lastName || null,
+          email: customerData.email || null,
+          phone: customerData.phone || null,
+          address: customerData.address || null,
+          city: customerData.city || null,
+          state: customerData.state || null,
+          country: customerData.country || null,
+          postal_code: customerData.postalCode || null
+        }),
+      });
+    },
+    async delete(accessToken, id) {
+      return request(`/customers/${id}`, {
+        method: 'DELETE',
+        headers: {
+          'Authorization': `Bearer ${accessToken}`,
+        },
+      });
+    },
+  },
+
+  /**
+   * Order and Invoicing API operations
+   */
+  orderService: {
+    async getAll(accessToken) {
+      return request('/orders', {
+        method: 'GET',
+        headers: {
+          'Authorization': `Bearer ${accessToken}`,
+        },
+      });
+    },
+    async getById(accessToken, id) {
+      return request(`/orders/${id}`, {
+        method: 'GET',
+        headers: {
+          'Authorization': `Bearer ${accessToken}`,
+        },
+      });
+    },
+    async create(accessToken, orderData) {
+      return request('/orders', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({
+          customer_id: orderData.customerId || null,
+          subtotal: orderData.subtotal || 0,
+          tax_amount: orderData.taxAmount || 0,
+          discount_amount: orderData.discountAmount || 0,
+          shipping_charge: orderData.shippingCharge || 0,
+          total_amount: orderData.totalAmount,
+          payment_method: orderData.paymentMethod || 'Cash',
+          payment_status: orderData.paymentStatus || 'pending',
+          order_status: orderData.orderStatus || 'pending',
+          notes: orderData.notes || null,
+          items: orderData.items
+        }),
+      });
+    },
+    async updateStatus(accessToken, id, { orderStatus, paymentStatus }) {
+      return request(`/orders/${id}/status`, {
+        method: 'PUT',
+        headers: {
+          'Authorization': `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({
+          order_status: orderStatus,
+          payment_status: paymentStatus
+        }),
+      });
+    },
+    async delete(accessToken, id) {
+      return request(`/orders/${id}`, {
+        method: 'DELETE',
+        headers: {
+          'Authorization': `Bearer ${accessToken}`,
+        },
+      });
+    },
+  },
 };
