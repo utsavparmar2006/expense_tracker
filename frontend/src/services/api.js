@@ -344,4 +344,97 @@ export const authService = {
       });
     },
   },
+
+  /**
+   * Corporate Expense & Category API operations
+   */
+  expenseService: {
+    async getAllCategories(accessToken) {
+      return request('/expenses/categories', {
+        method: 'GET',
+        headers: {
+          'Authorization': `Bearer ${accessToken}`,
+        },
+      });
+    },
+    async createCategory(accessToken, { name, description }) {
+      return request('/expenses/categories', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({ name, description }),
+      });
+    },
+    async deleteCategory(accessToken, id) {
+      return request(`/expenses/categories/${id}`, {
+        method: 'DELETE',
+        headers: {
+          'Authorization': `Bearer ${accessToken}`,
+        },
+      });
+    },
+    async getAll(accessToken) {
+      return request('/expenses', {
+        method: 'GET',
+        headers: {
+          'Authorization': `Bearer ${accessToken}`,
+        },
+      });
+    },
+    async getById(accessToken, id) {
+      return request(`/expenses/${id}`, {
+        method: 'GET',
+        headers: {
+          'Authorization': `Bearer ${accessToken}`,
+        },
+      });
+    },
+    async create(accessToken, expenseData) {
+      return request('/expenses', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({
+          expense_category_id: expenseData.expenseCategoryId || null,
+          title: expenseData.title,
+          description: expenseData.description || null,
+          amount: expenseData.amount,
+          expense_date: expenseData.expenseDate,
+          payment_method: expenseData.paymentMethod || 'Cash',
+          receipt_image: expenseData.receiptImage || null,
+          vendor_name: expenseData.vendorName || null,
+          status: expenseData.status || 'approved'
+        }),
+      });
+    },
+    async update(accessToken, id, expenseData) {
+      return request(`/expenses/${id}`, {
+        method: 'PUT',
+        headers: {
+          'Authorization': `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({
+          expense_category_id: expenseData.expenseCategoryId || null,
+          title: expenseData.title,
+          description: expenseData.description || null,
+          amount: expenseData.amount,
+          expense_date: expenseData.expenseDate,
+          payment_method: expenseData.paymentMethod || 'Cash',
+          receipt_image: expenseData.receiptImage || null,
+          vendor_name: expenseData.vendorName || null,
+          status: expenseData.status || 'approved'
+        }),
+      });
+    },
+    async delete(accessToken, id) {
+      return request(`/expenses/${id}`, {
+        method: 'DELETE',
+        headers: {
+          'Authorization': `Bearer ${accessToken}`,
+        },
+      });
+    },
+  },
 };

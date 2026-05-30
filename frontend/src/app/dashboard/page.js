@@ -29,12 +29,30 @@ export default function Dashboard() {
   const [currentTab, setCurrentTab] = useState('dashboard'); // 'dashboard', 'products', 'categories', 'orders', 'expenses', 'income', 'employees', 'tasks', 'reports', 'settings'
 
   // Centralized Application State
-  const [expenses, setExpenses] = useState([
-    { id: 1, title: 'Operations - Q3 Audit Consultation', category: 'Operations', amount: 45000.00, date: '2026-05-28' },
-    { id: 2, title: 'Logistics - Freight Carrier Contract', category: 'Logistics', amount: 31125.00, date: '2026-05-26' },
-    { id: 3, title: 'Marketing - Q2 Banner Campaigns', category: 'Marketing', amount: 37350.00, date: '2026-05-25' },
-    { id: 4, title: 'Operations - Office Refurbishing', category: 'Operations', amount: 11025.00, date: '2026-05-22' }
-  ]);
+  const [expenses, setExpenses] = useState([]);
+  const [expensesLoading, setExpensesLoading] = useState(false);
+  const [expenseSearch, setExpenseSearch] = useState('');
+  const [expenseCategories, setExpenseCategories] = useState([]);
+  const [expenseCategoriesLoading, setExpenseCategoriesLoading] = useState(false);
+  const [editingExpense, setEditingExpense] = useState(null); // holds expense object if editing, null if adding
+  const [expenseForm, setExpenseForm] = useState({
+    title: '',
+    expenseCategoryId: '',
+    description: '',
+    amount: '',
+    expenseDate: new Date().toISOString().split('T')[0],
+    paymentMethod: 'Cash',
+    receiptImage: '',
+    vendorName: '',
+    status: 'approved'
+  });
+  const [expenseError, setExpenseError] = useState('');
+  const [submittingExpense, setSubmittingExpense] = useState(false);
+  const [isExpenseDeleteModalOpen, setIsExpenseDeleteModalOpen] = useState(false);
+  const [expenseToDelete, setExpenseToDelete] = useState(null);
+  const [deletingExpense, setDeletingExpense] = useState(false);
+  const [receiptImageFile, setReceiptImageFile] = useState(null);
+  const [receiptImagePreview, setReceiptImagePreview] = useState(null);
 
   const [orders, setOrders] = useState([]);
   const [ordersLoading, setOrdersLoading] = useState(false);
@@ -122,7 +140,6 @@ export default function Dashboard() {
   const [isTaskModalOpen, setIsTaskModalOpen] = useState(false);
 
   // Form Fields States
-  const [expenseForm, setExpenseForm] = useState({ title: '', category: 'Operations', amount: '' });
   const [orderForm, setOrderForm] = useState({ customer: '', amount: '', status: 'PAID' });
   const [taskForm, setTaskForm] = useState({ title: '', priority: 'High Priority', percent: '' });
 
@@ -346,12 +363,44 @@ export default function Dashboard() {
     }
   };
 
+  const fetchExpenses = async () => {
+    if (!accessToken) return;
+    setExpensesLoading(true);
+    try {
+      const res = await authService.expenseService.getAll(accessToken);
+      if (res && res.expenses) {
+        setExpenses(res.expenses);
+      }
+    } catch (err) {
+      console.error('Failed to fetch expenses:', err);
+    } finally {
+      setExpensesLoading(false);
+    }
+  };
+
+  const fetchExpenseCategories = async () => {
+    if (!accessToken) return;
+    setExpenseCategoriesLoading(true);
+    try {
+      const res = await authService.expenseService.getAllCategories(accessToken);
+      if (res && res.categories) {
+        setExpenseCategories(res.categories);
+      }
+    } catch (err) {
+      console.error('Failed to fetch expense categories:', err);
+    } finally {
+      setExpenseCategoriesLoading(false);
+    }
+  };
+
   useEffect(() => {
     if (accessToken) {
       fetchCategories();
       fetchProducts();
       fetchCustomers();
       fetchOrders();
+      fetchExpenses();
+      fetchExpenseCategories();
     }
   }, [accessToken]);
 
@@ -367,9 +416,13 @@ export default function Dashboard() {
       fetchOrders();
       fetchCustomers();
       fetchProducts();
+    } else if (currentTab === 'expenses') {
+      fetchExpenses();
+      fetchExpenseCategories();
     } else if (currentTab === 'dashboard') {
       fetchProducts();
       fetchOrders();
+      fetchExpenses();
     }
   }, [currentTab]);
 
@@ -461,13 +514,14 @@ export default function Dashboard() {
 
   // Percentages for Expense breakdown donut chart
   const categorySums = expenses.reduce((acc, item) => {
-    acc[item.category] = (acc[item.category] || 0) + item.amount;
+    const catName = item.category_name || item.category || 'Operations';
+    acc[catName] = (acc[catName] || 0) + item.amount;
     return acc;
   }, { Operations: 0, Logistics: 0, Marketing: 0 });
 
-  const opPercent = totalExpenseSum > 0 ? Math.round((categorySums.Operations / totalExpenseSum) * 100) : 0;
-  const logPercent = totalExpenseSum > 0 ? Math.round((categorySums.Logistics / totalExpenseSum) * 100) : 0;
-  const markPercent = totalExpenseSum > 0 ? Math.round((categorySums.Marketing / totalExpenseSum) * 100) : 0;
+  const opPercent = totalExpenseSum > 0 ? Math.round(((categorySums.Operations || 0) / totalExpenseSum) * 100) : 0;
+  const logPercent = totalExpenseSum > 0 ? Math.round(((categorySums.Logistics || 0) / totalExpenseSum) * 100) : 0;
+  const markPercent = totalExpenseSum > 0 ? Math.round(((categorySums.Marketing || 0) / totalExpenseSum) * 100) : 0;
 
   // Glass Card Hover Mouse Effect
   useEffect(() => {
@@ -486,19 +540,106 @@ export default function Dashboard() {
   }, []);
 
   // Form Submit Handlers
-  const handleExpenseSubmit = (e) => {
+  const handleExpenseSubmit = async (e) => {
     e.preventDefault();
-    if (!expenseForm.title || !expenseForm.amount) return;
-    const newExp = {
-      id: Date.now(),
-      title: expenseForm.title,
-      category: expenseForm.category,
-      amount: parseFloat(expenseForm.amount),
-      date: new Date().toISOString().split('T')[0]
-    };
-    setExpenses([newExp, ...expenses]);
-    setExpenseForm({ title: '', category: 'Operations', amount: '' });
-    setIsExpenseModalOpen(false);
+    setExpenseError('');
+
+    if (!expenseForm.title.trim()) {
+      setExpenseError('Expense title is a required field.');
+      return;
+    }
+    if (!expenseForm.amount || parseFloat(expenseForm.amount) <= 0) {
+      setExpenseError('Expense amount must be a positive number.');
+      return;
+    }
+    if (!expenseForm.expenseDate) {
+      setExpenseError('Expense date is required.');
+      return;
+    }
+
+    setSubmittingExpense(true);
+    try {
+      let uploadedImageUrl = editingExpense ? editingExpense.receipt_image : null;
+
+      if (receiptImageFile) {
+        const cloudName = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME || '';
+        const uploadPreset = process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET || '';
+
+        if (!cloudName || !uploadPreset || cloudName === 'YOUR_CLOUD_NAME' || uploadPreset === 'YOUR_UPLOAD_PRESET') {
+          throw new Error('Please configure NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME and NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET in frontend/.env.local to upload receipt pictures.');
+        }
+
+        const formData = new FormData();
+        formData.append('file', receiptImageFile);
+        formData.append('upload_preset', uploadPreset);
+
+        const uploadRes = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/image/upload`, {
+          method: 'POST',
+          body: formData,
+        });
+
+        const uploadData = await uploadRes.json();
+        if (!uploadRes.ok) {
+          throw new Error(uploadData.error?.message || 'Failed to upload receipt image to Cloudinary.');
+        }
+        uploadedImageUrl = uploadData.secure_url;
+      }
+
+      const isEmployeeRole = user?.role?.toLowerCase() === 'employee';
+      const payload = {
+        expenseCategoryId: expenseForm.expenseCategoryId ? parseInt(expenseForm.expenseCategoryId) : null,
+        title: expenseForm.title.trim(),
+        description: expenseForm.description.trim() || null,
+        amount: parseFloat(expenseForm.amount),
+        expenseDate: expenseForm.expenseDate,
+        paymentMethod: expenseForm.paymentMethod,
+        receiptImage: uploadedImageUrl,
+        vendorName: expenseForm.vendorName.trim() || null,
+        status: isEmployeeRole ? 'pending' : expenseForm.status
+      };
+
+      if (editingExpense) {
+        await authService.expenseService.update(accessToken, editingExpense.id, payload);
+      } else {
+        await authService.expenseService.create(accessToken, payload);
+      }
+
+      setExpenseForm({
+        title: '',
+        expenseCategoryId: '',
+        description: '',
+        amount: '',
+        expenseDate: new Date().toISOString().split('T')[0],
+        paymentMethod: 'Cash',
+        receiptImage: '',
+        vendorName: '',
+        status: 'approved'
+      });
+      setReceiptImageFile(null);
+      setReceiptImagePreview(null);
+      setIsExpenseModalOpen(false);
+      setEditingExpense(null);
+      await fetchExpenses();
+    } catch (err) {
+      setExpenseError(err.message || 'Failed to log corporate expense.');
+    } finally {
+      setSubmittingExpense(false);
+    }
+  };
+
+  const handleExpenseDelete = async () => {
+    if (!expenseToDelete) return;
+    setDeletingExpense(true);
+    try {
+      await authService.expenseService.delete(accessToken, expenseToDelete.id);
+      setIsExpenseDeleteModalOpen(false);
+      setExpenseToDelete(null);
+      await fetchExpenses();
+    } catch (err) {
+      alert(err.message || 'Failed to delete expense record.');
+    } finally {
+      setDeletingExpense(false);
+    }
   };
 
   const handleProductImageChange = (e) => {
@@ -506,6 +647,14 @@ export default function Dashboard() {
     if (file) {
       setProductImageFile(file);
       setProductImagePreview(URL.createObjectURL(file));
+    }
+  };
+
+  const handleReceiptImageChange = (e) => {
+    const file = e.target.files[0];
+    if (file) {
+      setReceiptImageFile(file);
+      setReceiptImagePreview(URL.createObjectURL(file));
     }
   };
 
@@ -2374,8 +2523,223 @@ export default function Dashboard() {
             </>
           )}
 
+          {currentTab === 'expenses' && (
+            /* ========================================================================= */
+            /* 6. CORPORATE EXPENSES CRM PANEL                                            */
+            /* ========================================================================= */
+            <>
+              {/* Header & Expense Action Trigger Items */}
+              <div className="flex flex-col md:flex-row md:items-end justify-between mb-8 gap-4 mt-2">
+                <div>
+                  <h2 className="font-headline-lg text-white text-3xl font-extrabold tracking-tight">Corporate Expenses</h2>
+                  <p className="text-sm text-on-surface-variant mt-1 leading-relaxed">
+                    Log operational expenditures, map categories, track vendor disbursements, and secure billing approvals.
+                  </p>
+                </div>
+                <div className="flex gap-3">
+                  <button 
+                    onClick={() => {
+                      setEditingExpense(null);
+                      setExpenseForm({
+                        title: '',
+                        expenseCategoryId: expenseCategories[0]?.id || '',
+                        description: '',
+                        amount: '',
+                        expenseDate: new Date().toISOString().split('T')[0],
+                        paymentMethod: 'Cash',
+                        receiptImage: '',
+                        vendorName: '',
+                        status: 'approved'
+                      });
+                      setReceiptImageFile(null);
+                      setReceiptImagePreview(null);
+                      setExpenseError('');
+                      setIsExpenseModalOpen(true);
+                    }}
+                    className="flex items-center gap-2 bg-primary text-on-primary px-5 py-2.5 rounded-lg text-xs font-bold shadow-lg shadow-primary/20 hover:opacity-90 active:scale-95 transition-all cursor-pointer"
+                  >
+                    <span className="material-symbols-outlined text-[16px]">payments</span>
+                    Log Expense
+                  </button>
+                </div>
+              </div>
+
+              {/* Filtering Search Bar */}
+              <div className="mb-6 max-w-md">
+                <div className="relative">
+                  <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-outline text-slate-500">search</span>
+                  <input 
+                    className="w-full bg-[#1c2325]/50 border border-outline-variant/30 rounded-lg pl-10 pr-4 py-2.5 text-xs text-white focus:border-primary outline-none transition-all placeholder-slate-600" 
+                    placeholder="Search expenses by title, category, vendor..." 
+                    type="text"
+                    value={expenseSearch}
+                    onChange={(e) => setExpenseSearch(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              {/* Loader or Table Ledger */}
+              {expensesLoading ? (
+                <div className="flex flex-col items-center justify-center py-20">
+                  <Loader2 className="animate-spin text-primary w-10 h-10 mb-4" />
+                  <p className="text-xs text-slate-400 font-semibold tracking-wide">Loading operational expenses...</p>
+                </div>
+              ) : expenses.length === 0 ? (
+                <div className="glass-card rounded-2xl p-12 text-center max-w-lg mx-auto">
+                  <div className="inline-flex p-4 bg-primary/10 text-primary border border-primary/20 rounded-full mb-4">
+                    <span className="material-symbols-outlined text-[36px]">payments</span>
+                  </div>
+                  <h4 className="text-base font-bold text-white mb-2">No expenses logged</h4>
+                  <p className="text-xs text-slate-400 leading-relaxed mb-6">
+                    Start tracking operational cash outflows by logging your first corporate transaction.
+                  </p>
+                  <button 
+                    onClick={() => {
+                      setEditingExpense(null);
+                      setExpenseForm({
+                        title: '',
+                        expenseCategoryId: expenseCategories[0]?.id || '',
+                        description: '',
+                        amount: '',
+                        expenseDate: new Date().toISOString().split('T')[0],
+                        paymentMethod: 'Cash',
+                        receiptImage: '',
+                        vendorName: '',
+                        status: 'approved'
+                      });
+                      setReceiptImageFile(null);
+                      setReceiptImagePreview(null);
+                      setExpenseError('');
+                      setIsExpenseModalOpen(true);
+                    }}
+                    className="px-5 py-2.5 bg-primary text-on-primary text-xs font-bold rounded-lg shadow hover:opacity-90 transition-all cursor-pointer"
+                  >
+                    Log Expense
+                  </button>
+                </div>
+              ) : (
+                <div className="glass-card rounded-xl overflow-hidden shadow-2xl">
+                  <div className="overflow-x-auto flex-1">
+                    <table className="w-full text-left border-collapse">
+                      <thead>
+                        <tr className="bg-surface-container-high/40">
+                          <th className="px-6 py-4 font-semibold text-[9px] uppercase tracking-widest text-on-surface-variant">Title / Description</th>
+                          <th className="px-6 py-4 font-semibold text-[9px] uppercase tracking-widest text-on-surface-variant">Category</th>
+                          <th className="px-6 py-4 font-semibold text-[9px] uppercase tracking-widest text-on-surface-variant">Amount</th>
+                          <th className="px-6 py-4 font-semibold text-[9px] uppercase tracking-widest text-on-surface-variant">Date</th>
+                          <th className="px-6 py-4 font-semibold text-[9px] uppercase tracking-widest text-on-surface-variant">Payment Channel</th>
+                          <th className="px-6 py-4 font-semibold text-[9px] uppercase tracking-widest text-on-surface-variant">Vendor</th>
+                          <th className="px-6 py-4 font-semibold text-[9px] uppercase tracking-widest text-on-surface-variant">Status</th>
+                          <th className="px-6 py-4 font-semibold text-[9px] uppercase tracking-widest text-on-surface-variant text-right">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-outline-variant/10 text-slate-300">
+                        {expenses
+                          .filter(item => {
+                            const titleStr = (item.title || '').toLowerCase();
+                            const catStr = (item.category_name || item.category || '').toLowerCase();
+                            const vendStr = (item.vendor_name || '').toLowerCase();
+                            const query = expenseSearch.toLowerCase();
+                            return titleStr.includes(query) || catStr.includes(query) || vendStr.includes(query);
+                          })
+                          .map((item) => {
+                            const displayAmount = `₹${item.amount?.toLocaleString('en-IN')}`;
+                            const date = new Date(item.expense_date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+                            
+                            let statusColor = 'text-primary';
+                            let statusBg = 'bg-primary/20';
+                            if (item.status?.toLowerCase() === 'pending') {
+                              statusColor = 'text-secondary';
+                              statusBg = 'bg-secondary/20';
+                            } else if (item.status?.toLowerCase() === 'rejected') {
+                              statusColor = 'text-error';
+                              statusBg = 'bg-error/20';
+                            }
+
+                            return (
+                              <tr key={item.id} className="hover:bg-surface-variant/20 transition-colors">
+                                <td className="px-6 py-4 text-left">
+                                  <p className="text-xs font-bold text-white truncate max-w-[200px]" title={item.title}>{item.title}</p>
+                                  {item.description && (
+                                    <p className="text-[9px] text-[#908fa0] truncate max-w-[200px] mt-0.5" title={item.description}>{item.description}</p>
+                                  )}
+                                </td>
+                                <td className="px-6 py-4 text-left">
+                                  <span className="text-xs font-semibold text-slate-300 bg-primary-container/10 px-1.5 py-0.5 rounded border border-primary-container/15">
+                                    {item.category_name || item.category || 'Operations'}
+                                  </span>
+                                </td>
+                                <td className="px-6 py-4 text-xs font-extrabold font-mono text-white text-left">{displayAmount}</td>
+                                <td className="px-6 py-4 text-xs text-[#908fa0] text-left">{date}</td>
+                                <td className="px-6 py-4 text-xs font-semibold text-slate-300 text-left">{item.payment_method}</td>
+                                <td className="px-6 py-4 text-xs text-slate-300 text-left">{item.vendor_name || 'Generic'}</td>
+                                <td className="px-6 py-4 text-left">
+                                  <span className={`px-2 py-0.5 bg-slate-900 border border-outline-variant/30 text-[9px] font-extrabold rounded uppercase tracking-wider ${statusColor}`}>
+                                    {item.status}
+                                  </span>
+                                </td>
+                                <td className="px-6 py-4 text-right">
+                                   <div className="flex justify-end gap-2">
+                                     {item.receipt_image && (
+                                       <a 
+                                         href={item.receipt_image} 
+                                         target="_blank" 
+                                         rel="noopener noreferrer"
+                                         title="View Receipt Image"
+                                         className="p-1.5 bg-primary/10 border border-primary/20 hover:bg-primary/20 text-primary rounded-lg transition-colors cursor-pointer flex items-center justify-center"
+                                       >
+                                         <span className="material-symbols-outlined text-[16px]">receipt_long</span>
+                                       </a>
+                                     )}
+                                     <button 
+                                       onClick={() => {
+                                         setEditingExpense(item);
+                                         setExpenseForm({
+                                           title: item.title,
+                                           expenseCategoryId: item.expense_category_id || '',
+                                           description: item.description || '',
+                                           amount: item.amount,
+                                           expenseDate: item.expense_date.split('T')[0],
+                                           paymentMethod: item.payment_method || 'Cash',
+                                           receiptImage: item.receipt_image || '',
+                                           vendorName: item.vendor_name || '',
+                                           status: item.status || 'approved'
+                                         });
+                                         setReceiptImageFile(null);
+                                         setReceiptImagePreview(item.receipt_image || null);
+                                         setExpenseError('');
+                                         setIsExpenseModalOpen(true);
+                                       }}
+                                       title="Edit Expense"
+                                       className="p-1.5 bg-[#1f2833]/30 border border-[#2b3a4a]/30 hover:bg-[#1f2833]/55 text-slate-300 rounded-lg transition-colors cursor-pointer flex items-center justify-center"
+                                     >
+                                       <span className="material-symbols-outlined text-[16px]">edit</span>
+                                     </button>
+                                     <button 
+                                       onClick={() => {
+                                         setExpenseToDelete(item);
+                                         setIsExpenseDeleteModalOpen(true);
+                                       }}
+                                       title="Delete Expense"
+                                       className="p-1.5 bg-rose-500/10 border border-rose-500/20 hover:bg-rose-500/20 text-rose-400 rounded-lg transition-colors cursor-pointer flex items-center justify-center"
+                                     >
+                                       <span className="material-symbols-outlined text-[16px]">delete</span>
+                                     </button>
+                                   </div>
+                                 </td>
+                              </tr>
+                            );
+                          })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+
           {/* Fallback Views for uncompleted tabs to preserve visual excellence */}
-          {['expenses', 'income', 'employees', 'tasks', 'reports'].includes(currentTab) && (
+          {['income', 'employees', 'tasks', 'reports'].includes(currentTab) && (
             <div className="max-w-4xl mx-auto py-16 text-center">
               <div className="inline-flex p-4 bg-primary/10 text-primary border border-primary/20 rounded-full mb-4">
                 <Info size={36} />
@@ -2402,14 +2766,14 @@ export default function Dashboard() {
         {/* INTERACTIVE COMPONENT MODALS (GLASSMORPHIC DIALOGS)                        */}
         {/* ========================================================================= */}
 
-        {/* 1. Modal: Add Expense */}
+        {/* 1. Modal: Add / Edit Expense */}
         {isExpenseModalOpen && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-sm">
-            <div className="w-full max-w-md glass-card p-6 rounded-2xl shadow-2xl border border-outline-variant select-none animate-fade-in">
+            <div className="w-full max-w-lg glass-card p-6 rounded-2xl shadow-2xl border border-outline-variant select-none animate-fade-in max-h-[90vh] overflow-y-auto">
               <div className="flex justify-between items-center mb-5 pb-2 border-b border-[#464554]/30">
                 <h3 className="text-base font-bold text-white flex items-center gap-1.5">
-                  <span className="material-symbols-outlined text-[#4edea3] text-lg">payments</span>
-                  Add Corporate Expense
+                  <span className="material-symbols-outlined text-primary text-lg">payments</span>
+                  {editingExpense ? 'Edit Corporate Expense' : 'Log Corporate Expense'}
                 </h3>
                 <button 
                   onClick={() => setIsExpenseModalOpen(false)} 
@@ -2419,53 +2783,197 @@ export default function Dashboard() {
                 </button>
               </div>
 
+              {expenseError && (
+                <div className="mb-4 p-3 bg-error/15 border border-error/20 text-error text-[11px] rounded-xl flex gap-2 items-center">
+                  <AlertCircle size={14} className="flex-shrink-0" />
+                  <span>{expenseError}</span>
+                </div>
+              )}
+
               <form onSubmit={handleExpenseSubmit} className="space-y-4 text-left">
+                {/* Receipt Image Upload Selector */}
+                <div className="flex flex-col items-center justify-center mb-2 pb-2 border-b border-[#2b3a4a]/10">
+                  <div className="relative group w-full h-32 rounded-xl bg-[#0d0e12]/80 border border-[#2b3a4a]/45 flex items-center justify-center overflow-hidden hover:border-primary transition-all cursor-pointer shadow-inner">
+                    {receiptImagePreview ? (
+                      <>
+                        <img src={receiptImagePreview} alt="Receipt Preview" className="w-full h-full object-cover" />
+                        <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 flex flex-col items-center justify-center transition-opacity">
+                          <span className="material-symbols-outlined text-[20px] text-white">edit_square</span>
+                          <span className="text-[10px] font-bold text-white uppercase mt-1">Change Receipt Image</span>
+                        </div>
+                      </>
+                    ) : (
+                      <div className="flex flex-col items-center justify-center text-slate-500 hover:text-slate-300">
+                        <span className="material-symbols-outlined text-[28px]">add_photo_alternate</span>
+                        <span className="text-[9px] font-bold uppercase mt-1.5">Add Receipt Image (Cloudinary)</span>
+                      </div>
+                    )}
+                    <input 
+                      type="file" 
+                      accept="image/*" 
+                      onChange={handleReceiptImageChange}
+                      className="absolute inset-0 opacity-0 cursor-pointer" 
+                    />
+                  </div>
+                  {receiptImagePreview && receiptImagePreview !== (editingExpense?.receipt_image || null) && (
+                    <button 
+                      type="button" 
+                      onClick={() => {
+                        setReceiptImageFile(null);
+                        setReceiptImagePreview(editingExpense?.receipt_image || null);
+                      }}
+                      className="text-[9.5px] font-bold text-rose-400 hover:underline mt-2 bg-transparent border-none cursor-pointer"
+                    >
+                      Reset Image
+                    </button>
+                  )}
+                </div>
+
                 <div className="space-y-1.5">
-                  <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider block">Description / Details</label>
+                  <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider block">Expense Title / Purpose</label>
                   <input 
                     type="text" 
-                    placeholder="e.g. AWS EC2 Production Instances" 
+                    placeholder="e.g. AWS EC2 Production Instances, Office Supplies" 
                     value={expenseForm.title}
                     onChange={(e) => setExpenseForm({ ...expenseForm, title: e.target.value })}
-                    className="w-full bg-[#101415] border border-[#464554]/45 rounded-lg px-4 py-2.5 text-xs text-white focus:border-[#4edea3] outline-none transition-all placeholder:text-slate-600"
+                    className="w-full bg-[#101415] border border-[#464554]/45 rounded-lg px-4 py-2.5 text-xs text-white focus:border-primary outline-none transition-all placeholder:text-slate-600"
                     required
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider block">Description / Notes</label>
+                  <textarea 
+                    placeholder="Provide extra details or annotations about this expenditure (optional)..." 
+                    value={expenseForm.description}
+                    onChange={(e) => setExpenseForm({ ...expenseForm, description: e.target.value })}
+                    className="w-full bg-[#101415] border border-[#464554]/45 rounded-lg px-4 py-2.5 text-xs text-white focus:border-primary outline-none transition-all placeholder:text-slate-600 h-16 resize-none"
                   />
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-1.5">
                     <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider block">Financial Category</label>
-                    <select 
-                      value={expenseForm.category}
-                      onChange={(e) => setExpenseForm({ ...expenseForm, category: e.target.value })}
-                      className="w-full bg-[#101415] border border-[#464554]/45 rounded-lg px-4 py-2.5 text-xs text-white focus:border-[#4edea3] outline-none transition-all cursor-pointer"
-                    >
-                      <option value="Operations">Operations</option>
-                      <option value="Logistics">Logistics</option>
-                      <option value="Marketing">Marketing</option>
-                    </select>
+                    {expenseCategories.length === 0 ? (
+                      <div className="text-[10px] text-amber-400 bg-amber-500/10 border border-amber-500/20 rounded-lg p-2.5">
+                        No category found. Make one in Categories tab.
+                      </div>
+                    ) : (
+                      <select 
+                        value={expenseForm.expenseCategoryId}
+                        onChange={(e) => setExpenseForm({ ...expenseForm, expenseCategoryId: e.target.value })}
+                        className="w-full bg-[#101415] border border-[#464554]/45 rounded-lg px-4 py-2.5 text-xs text-white focus:border-primary outline-none transition-all cursor-pointer"
+                        required
+                      >
+                        <option value="" disabled>Select Category</option>
+                        {expenseCategories.map((cat) => (
+                          <option key={cat.id} value={cat.id}>{cat.name}</option>
+                        ))}
+                      </select>
+                    )}
                   </div>
 
                   <div className="space-y-1.5">
-                    <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider block">Amount (USD)</label>
-                    <input 
-                      type="number" 
-                      step="0.01"
-                      placeholder="e.g. 12450.00" 
-                      value={expenseForm.amount}
-                      onChange={(e) => setExpenseForm({ ...expenseForm, amount: e.target.value })}
-                      className="w-full bg-[#101415] border border-[#464554]/45 rounded-lg px-4 py-2.5 text-xs text-white focus:border-[#4edea3] outline-none transition-all placeholder:text-slate-600 font-mono"
-                      required
-                    />
+                    <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider block">Amount (₹)</label>
+                    <div className="relative">
+                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">₹</span>
+                      <input 
+                        type="number" 
+                        step="0.01"
+                        placeholder="e.g. 12450.00" 
+                        value={expenseForm.amount}
+                        onChange={(e) => setExpenseForm({ ...expenseForm, amount: e.target.value })}
+                        className="w-full bg-[#101415] border border-[#464554]/45 rounded-lg pl-7 pr-4 py-2.5 text-xs text-white focus:border-primary outline-none transition-all placeholder:text-slate-600 font-mono"
+                        required
+                      />
+                    </div>
                   </div>
                 </div>
 
-                <div className="pt-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider block">Transaction Date</label>
+                    <input 
+                      type="date" 
+                      value={expenseForm.expenseDate}
+                      onChange={(e) => setExpenseForm({ ...expenseForm, expenseDate: e.target.value })}
+                      className="w-full bg-[#101415] border border-[#464554]/45 rounded-lg px-4 py-2.5 text-xs text-white focus:border-primary outline-none transition-all cursor-pointer font-mono"
+                      required
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider block">Payment Channel</label>
+                    <select 
+                      value={expenseForm.paymentMethod}
+                      onChange={(e) => setExpenseForm({ ...expenseForm, paymentMethod: e.target.value })}
+                      className="w-full bg-[#101415] border border-[#464554]/45 rounded-lg px-4 py-2.5 text-xs text-white focus:border-primary outline-none transition-all cursor-pointer"
+                      required
+                    >
+                      <option value="Cash">Cash</option>
+                      <option value="Bank Transfer">Bank Transfer</option>
+                      <option value="Credit Card">Credit Card</option>
+                      <option value="UPI">UPI</option>
+                      <option value="Cheque">Cheque</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider block">Vendor / Payee Name</label>
+                    <input 
+                      type="text" 
+                      placeholder="e.g. Amazon Web Services" 
+                      value={expenseForm.vendorName}
+                      onChange={(e) => setExpenseForm({ ...expenseForm, vendorName: e.target.value })}
+                      className="w-full bg-[#101415] border border-[#464554]/45 rounded-lg px-4 py-2.5 text-xs text-white focus:border-primary outline-none transition-all placeholder:text-slate-600"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider block flex items-center gap-1">
+                      Approval Status
+                      {user?.role?.toLowerCase() === 'employee' && <Lock size={10} className="text-slate-500" />}
+                    </label>
+                    <select 
+                      value={user?.role?.toLowerCase() === 'employee' ? 'pending' : expenseForm.status}
+                      onChange={(e) => setExpenseForm({ ...expenseForm, status: e.target.value })}
+                      disabled={user?.role?.toLowerCase() === 'employee'}
+                      className="w-full bg-[#101415] disabled:opacity-60 disabled:cursor-not-allowed border border-[#464554]/45 rounded-lg px-4 py-2.5 text-xs text-white focus:border-primary outline-none transition-all cursor-pointer"
+                      required
+                    >
+                      <option value="approved">Approved</option>
+                      <option value="pending">Pending</option>
+                      <option value="rejected">Rejected</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="pt-3 border-t border-[#464554]/20 flex gap-3">
+                  <button 
+                    type="button"
+                    onClick={() => setIsExpenseModalOpen(false)}
+                    className="flex-1 py-2.5 bg-[#1c2325]/50 border border-outline-variant/30 text-slate-300 font-bold text-xs rounded-xl hover:bg-slate-800 transition-all cursor-pointer flex items-center justify-center"
+                  >
+                    Cancel
+                  </button>
                   <button 
                     type="submit"
-                    className="w-full py-3 bg-[#4edea3] text-[#002113] font-bold text-xs rounded-xl hover:opacity-90 active:scale-95 transition-all shadow-lg shadow-[#4edea3]/20 flex items-center justify-center gap-1 cursor-pointer"
+                    disabled={submittingExpense}
+                    className="flex-1 py-2.5 bg-primary text-on-primary font-bold text-xs rounded-xl hover:opacity-90 active:scale-95 transition-all shadow-lg shadow-primary/20 flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                   >
-                    <Plus size={14} /> Add Transaction Log
+                    {submittingExpense ? (
+                      <>
+                        <Loader2 className="animate-spin" size={14} />
+                        Saving...
+                      </>
+                    ) : (
+                      <>
+                        <Plus size={14} />
+                        {editingExpense ? 'Update Expense' : 'Log Expense'}
+                      </>
+                    )}
                   </button>
                 </div>
               </form>
@@ -4060,6 +4568,66 @@ export default function Dashboard() {
                 <div className="pt-6 text-center text-[10px] text-slate-500 print:text-black print:opacity-85">
                   <p className="font-bold">Thank you for your business!</p>
                   <p className="mt-1">This is a system generated tax invoice and does not require an active physical signature.</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+        {/* 13. Modal: Delete Expense Confirmation */}
+        {isExpenseDeleteModalOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md animate-fade-in">
+            <div className="w-full max-w-sm glass-card p-6 rounded-2xl shadow-2xl border border-outline-variant select-none">
+              <div className="flex justify-between items-center mb-4 pb-2 border-b border-[#2b3a4a]/20">
+                <h3 className="text-base font-bold text-white flex items-center gap-2">
+                  <span className="material-symbols-outlined text-error text-md">warning</span>
+                  Delete Expense?
+                </h3>
+                <button 
+                  onClick={() => setIsExpenseDeleteModalOpen(false)} 
+                  className="p-1 hover:bg-slate-800 text-slate-400 hover:text-white rounded-lg transition-colors cursor-pointer"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+
+              <div className="space-y-4 text-left">
+                <p className="text-xs text-slate-300 leading-relaxed">
+                  Are you absolutely sure you want to purge corporate expense transaction <span className="font-extrabold text-white">"{expenseToDelete?.title}"</span> of amount <span className="font-extrabold text-white">₹{expenseToDelete?.amount?.toLocaleString('en-IN')}</span>?
+                </p>
+
+                <div className="flex gap-2.5 p-3.5 bg-rose-500/10 border border-rose-500/20 text-rose-400 rounded-xl text-[11px] leading-relaxed">
+                  <span className="material-symbols-outlined text-[16px] text-rose-400 flex-shrink-0 mt-0.5">warning</span>
+                  <span>
+                    <strong>Warning:</strong> Deleting an expense transaction is a permanent administrative purge. Cash flow balances and ledger summaries will update immediately.
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3 pt-2">
+                  <button 
+                    type="button"
+                    disabled={deletingExpense}
+                    onClick={() => setIsExpenseDeleteModalOpen(false)}
+                    className="w-full py-2.5 bg-slate-900 border border-outline-variant text-slate-300 font-bold text-xs rounded-xl hover:bg-slate-800 transition-all flex items-center justify-center cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button 
+                    onClick={handleExpenseDelete}
+                    disabled={deletingExpense}
+                    className="w-full py-2.5 bg-rose-500 text-white font-bold text-xs rounded-xl hover:opacity-90 active:scale-95 transition-all shadow-lg shadow-rose-500/20 flex items-center justify-center gap-1.5 cursor-pointer uppercase tracking-wider"
+                  >
+                    {deletingExpense ? (
+                      <>
+                        <Loader2 className="animate-spin" size={14} />
+                        Purging...
+                      </>
+                    ) : (
+                      <>
+                        <span className="material-symbols-outlined text-[16px]">delete_forever</span>
+                        Confirm Purge
+                      </>
+                    )}
+                  </button>
                 </div>
               </div>
             </div>

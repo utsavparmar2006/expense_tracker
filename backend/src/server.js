@@ -7,6 +7,7 @@ import categoryRoutes from './routes/categoryRoutes.js';
 import productRoutes from './routes/productRoutes.js';
 import customerRoutes from './routes/customerRoutes.js';
 import orderRoutes from './routes/orderRoutes.js';
+import expenseRoutes from './routes/expenseRoutes.js';
 import errorHandler from './middleware/errorHandler.js';
 import { config } from './config/env.js';
 
@@ -47,6 +48,7 @@ app.use('/api/categories', categoryRoutes);
 app.use('/api/products', productRoutes);
 app.use('/api/customers', customerRoutes);
 app.use('/api/orders', orderRoutes);
+app.use('/api/expenses', expenseRoutes);
 
 // 5. Centralized Error Handling Middleware (must be registered last)
 app.use(errorHandler);
