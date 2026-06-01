@@ -1,4 +1,5 @@
 import * as Order from '../models/orderModel.js';
+import { createIncome } from '../models/incomeModel.js';
 
 /**
  * Get all orders in ledger
@@ -86,6 +87,22 @@ export async function createOrder(req, res) {
       created_by,
       items
     });
+
+    // Automatically log a corporate income entry when order is placed successfully
+    try {
+      await createIncome({
+        order_id: newOrder.id,
+        source: `Sales Order Inflow - ${order_number}`,
+        amount: parseFloat(total_amount),
+        income_date: new Date().toISOString().split('T')[0],
+        payment_method: payment_method || 'Cash',
+        notes: `Automatically logged corporate income from Sales Order #${order_number}.`,
+        created_by: created_by
+      });
+    } catch (incomeErr) {
+      // Log the error but do not block successful order response
+      console.error('Failed to auto-generate order income log:', incomeErr);
+    }
 
     res.status(201).json({
       status: 'success',

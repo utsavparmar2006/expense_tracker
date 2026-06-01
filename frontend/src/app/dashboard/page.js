@@ -1005,6 +1005,7 @@ export default function Dashboard() {
 
       setIsOrderModalOpen(false);
       await fetchOrders();
+      await fetchIncomes();
     } catch (err) {
       setOrderError(err.message || 'Failed to submit order checkout.');
     } finally {
