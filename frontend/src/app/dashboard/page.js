@@ -54,6 +54,25 @@ export default function Dashboard() {
   const [receiptImageFile, setReceiptImageFile] = useState(null);
   const [receiptImagePreview, setReceiptImagePreview] = useState(null);
 
+  const [incomes, setIncomes] = useState([]);
+  const [incomesLoading, setIncomesLoading] = useState(false);
+  const [incomeSearch, setIncomeSearch] = useState('');
+  const [editingIncome, setEditingIncome] = useState(null);
+  const [incomeForm, setIncomeForm] = useState({
+    source: '',
+    amount: '',
+    incomeDate: new Date().toISOString().split('T')[0],
+    paymentMethod: 'Cash',
+    notes: '',
+    orderId: ''
+  });
+  const [incomeError, setIncomeError] = useState('');
+  const [submittingIncome, setSubmittingIncome] = useState(false);
+  const [isIncomeModalOpen, setIsIncomeModalOpen] = useState(false);
+  const [isIncomeDeleteModalOpen, setIsIncomeDeleteModalOpen] = useState(false);
+  const [incomeToDelete, setIncomeToDelete] = useState(null);
+  const [deletingIncome, setDeletingIncome] = useState(false);
+
   const [orders, setOrders] = useState([]);
   const [ordersLoading, setOrdersLoading] = useState(false);
   const [orderSearch, setOrderSearch] = useState('');
@@ -393,6 +412,21 @@ export default function Dashboard() {
     }
   };
 
+  const fetchIncomes = async () => {
+    if (!accessToken) return;
+    setIncomesLoading(true);
+    try {
+      const res = await authService.incomeService.getAll(accessToken);
+      if (res && res.incomes) {
+        setIncomes(res.incomes);
+      }
+    } catch (err) {
+      console.error('Failed to fetch incomes:', err);
+    } finally {
+      setIncomesLoading(false);
+    }
+  };
+
   useEffect(() => {
     if (accessToken) {
       fetchCategories();
@@ -401,6 +435,7 @@ export default function Dashboard() {
       fetchOrders();
       fetchExpenses();
       fetchExpenseCategories();
+      fetchIncomes();
     }
   }, [accessToken]);
 
@@ -419,10 +454,13 @@ export default function Dashboard() {
     } else if (currentTab === 'expenses') {
       fetchExpenses();
       fetchExpenseCategories();
+    } else if (currentTab === 'income') {
+      fetchIncomes();
     } else if (currentTab === 'dashboard') {
       fetchProducts();
       fetchOrders();
       fetchExpenses();
+      fetchIncomes();
     }
   }, [currentTab]);
 
@@ -509,7 +547,7 @@ export default function Dashboard() {
 
   // Dynamic calculations derived from centralized states
   const totalExpenseSum = expenses.reduce((sum, item) => sum + item.amount, 0);
-  const revenueTotal = 458290.00;
+  const revenueTotal = incomes.reduce((sum, item) => sum + item.amount, 0);
   const netProfitTotal = revenueTotal - totalExpenseSum;
 
   // Percentages for Expense breakdown donut chart
@@ -642,6 +680,73 @@ export default function Dashboard() {
     }
   };
 
+  const handleIncomeSubmit = async (e) => {
+    e.preventDefault();
+    setIncomeError('');
+
+    if (!incomeForm.source.trim()) {
+      setIncomeError('Income source / title is a required field.');
+      return;
+    }
+    if (!incomeForm.amount || parseFloat(incomeForm.amount) <= 0) {
+      setIncomeError('Income amount must be a positive number.');
+      return;
+    }
+    if (!incomeForm.incomeDate) {
+      setIncomeError('Income date is required.');
+      return;
+    }
+
+    setSubmittingIncome(true);
+    try {
+      const payload = {
+        orderId: incomeForm.orderId ? parseInt(incomeForm.orderId) : null,
+        source: incomeForm.source.trim(),
+        amount: parseFloat(incomeForm.amount),
+        incomeDate: incomeForm.incomeDate,
+        paymentMethod: incomeForm.paymentMethod,
+        notes: incomeForm.notes.trim() || null
+      };
+
+      if (editingIncome) {
+        await authService.incomeService.update(accessToken, editingIncome.id, payload);
+      } else {
+        await authService.incomeService.create(accessToken, payload);
+      }
+
+      setIncomeForm({
+        source: '',
+        amount: '',
+        incomeDate: new Date().toISOString().split('T')[0],
+        paymentMethod: 'Cash',
+        notes: '',
+        orderId: ''
+      });
+      setIsIncomeModalOpen(false);
+      setEditingIncome(null);
+      await fetchIncomes();
+    } catch (err) {
+      setIncomeError(err.message || 'Failed to log corporate income transaction.');
+    } finally {
+      setSubmittingIncome(false);
+    }
+  };
+
+  const handleIncomeDelete = async () => {
+    if (!incomeToDelete) return;
+    setDeletingIncome(true);
+    try {
+      await authService.incomeService.delete(accessToken, incomeToDelete.id);
+      setIsIncomeDeleteModalOpen(false);
+      setIncomeToDelete(null);
+      await fetchIncomes();
+    } catch (err) {
+      alert(err.message || 'Failed to delete income record.');
+    } finally {
+      setDeletingIncome(false);
+    }
+  };
+
   const handleProductImageChange = (e) => {
     const file = e.target.files[0];
     if (file) {
@@ -719,6 +824,7 @@ export default function Dashboard() {
         await authService.productService.update(accessToken, editingProduct.id, payload);
       } else {
         await authService.productService.create(accessToken, payload);
+        await fetchExpenses();
       }
 
       setProductForm({
@@ -2738,8 +2844,185 @@ export default function Dashboard() {
             </>
           )}
 
+          {currentTab === 'income' && (
+            /* ========================================================================= */
+            /* 14. CORPORATE INCOME CRM PANEL                                            */
+            /* ========================================================================= */
+            <>
+              {/* Header & Income Action Trigger Items */}
+              <div className="flex flex-col md:flex-row md:items-end justify-between mb-8 gap-4 mt-2">
+                <div>
+                  <h2 className="font-headline-lg text-white text-3xl font-extrabold tracking-tight">Corporate Revenue / Income</h2>
+                  <p className="text-sm text-on-surface-variant mt-1 leading-relaxed">
+                    Track corporate cash inflows, invoice settlements, consulting retainers, and e-commerce channel distributions.
+                  </p>
+                </div>
+                <div className="flex gap-3">
+                  <button 
+                    onClick={() => {
+                      setEditingIncome(null);
+                      setIncomeForm({
+                        source: '',
+                        amount: '',
+                        incomeDate: new Date().toISOString().split('T')[0],
+                        paymentMethod: 'Cash',
+                        notes: '',
+                        orderId: ''
+                      });
+                      setIncomeError('');
+                      setIsIncomeModalOpen(true);
+                    }}
+                    className="flex items-center gap-2 bg-primary text-on-primary px-5 py-2.5 rounded-lg text-xs font-bold shadow-lg shadow-primary/20 hover:opacity-90 active:scale-95 transition-all cursor-pointer"
+                  >
+                    <span className="material-symbols-outlined text-[16px]">add_card</span>
+                    Log Income
+                  </button>
+                </div>
+              </div>
+
+              {/* Filtering Search Bar */}
+              <div className="mb-6 max-w-md">
+                <div className="relative">
+                  <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-outline text-slate-500">search</span>
+                  <input 
+                    className="w-full bg-[#1c2325]/50 border border-outline-variant/30 rounded-lg pl-10 pr-4 py-2.5 text-xs text-white focus:border-primary outline-none transition-all placeholder-slate-600" 
+                    placeholder="Search incomes by source, payment channel, notes..." 
+                    type="text"
+                    value={incomeSearch}
+                    onChange={(e) => setIncomeSearch(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              {/* Loader or Table Ledger */}
+              {incomesLoading ? (
+                <div className="flex flex-col items-center justify-center py-20">
+                  <Loader2 className="animate-spin text-primary w-10 h-10 mb-4" />
+                  <p className="text-xs text-slate-400 font-semibold tracking-wide">Loading revenue transactions...</p>
+                </div>
+              ) : incomes.length === 0 ? (
+                <div className="glass-card rounded-2xl p-12 text-center max-w-lg mx-auto">
+                  <div className="inline-flex p-4 bg-primary/10 text-primary border border-primary/20 rounded-full mb-4">
+                    <span className="material-symbols-outlined text-[36px]">add_card</span>
+                  </div>
+                  <h4 className="text-base font-bold text-white mb-2">No income logged</h4>
+                  <p className="text-xs text-slate-400 leading-relaxed mb-6">
+                    Start tracking operational cash inflows by logging your first corporate revenue receipt.
+                  </p>
+                  <button 
+                    onClick={() => {
+                      setEditingIncome(null);
+                      setIncomeForm({
+                        source: '',
+                        amount: '',
+                        incomeDate: new Date().toISOString().split('T')[0],
+                        paymentMethod: 'Cash',
+                        notes: '',
+                        orderId: ''
+                      });
+                      setIncomeError('');
+                      setIsIncomeModalOpen(true);
+                    }}
+                    className="px-5 py-2.5 bg-primary text-on-primary text-xs font-bold rounded-lg shadow hover:opacity-90 transition-all cursor-pointer"
+                  >
+                    Log Income
+                  </button>
+                </div>
+              ) : (
+                <div className="glass-card rounded-xl overflow-hidden shadow-2xl">
+                  <div className="overflow-x-auto flex-1">
+                    <table className="w-full text-left border-collapse">
+                      <thead>
+                        <tr className="bg-surface-container-high/40">
+                          <th className="px-6 py-4 font-semibold text-[9px] uppercase tracking-widest text-on-surface-variant text-left">Source / notes</th>
+                          <th className="px-6 py-4 font-semibold text-[9px] uppercase tracking-widest text-on-surface-variant text-left">Amount</th>
+                          <th className="px-6 py-4 font-semibold text-[9px] uppercase tracking-widest text-on-surface-variant text-left">Date</th>
+                          <th className="px-6 py-4 font-semibold text-[9px] uppercase tracking-widest text-on-surface-variant text-left">Payment Channel</th>
+                          <th className="px-6 py-4 font-semibold text-[9px] uppercase tracking-widest text-on-surface-variant text-left">Linked Order</th>
+                          <th className="px-6 py-4 font-semibold text-[9px] uppercase tracking-widest text-on-surface-variant text-right">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-outline-variant/10 text-slate-300">
+                        {incomes
+                          .filter(item => {
+                            const srcStr = (item.source || '').toLowerCase();
+                            const payStr = (item.payment_method || '').toLowerCase();
+                            const noteStr = (item.notes || '').toLowerCase();
+                            const query = incomeSearch.toLowerCase();
+                            return srcStr.includes(query) || payStr.includes(query) || noteStr.includes(query);
+                          })
+                          .map((item) => {
+                            const displayAmount = `₹${item.amount?.toLocaleString('en-IN')}`;
+                            const date = new Date(item.income_date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+                            const customerName = `${item.customer_first_name || ''} ${item.customer_last_name || ''}`.trim();
+
+                            return (
+                              <tr key={item.id} className="hover:bg-surface-variant/20 transition-colors">
+                                <td className="px-6 py-4 text-left font-bold text-white">
+                                  <p className="text-xs font-bold text-white truncate max-w-[200px]" title={item.source}>{item.source}</p>
+                                  {item.notes && (
+                                    <p className="text-[9px] text-[#908fa0] truncate max-w-[200px] mt-0.5 font-normal" title={item.notes}>{item.notes}</p>
+                                  )}
+                                </td>
+                                <td className="px-6 py-4 text-xs font-extrabold font-mono text-white text-left">{displayAmount}</td>
+                                <td className="px-6 py-4 text-xs text-[#908fa0] text-left">{date}</td>
+                                <td className="px-6 py-4 text-xs font-semibold text-slate-300 text-left">{item.payment_method}</td>
+                                <td className="px-6 py-4 text-left">
+                                  {item.order_id ? (
+                                    <div className="flex flex-col">
+                                      <span className="text-[11px] font-bold font-mono text-primary">#{item.order_number || item.order_id}</span>
+                                      {customerName && <span className="text-[9px] text-[#908fa0] font-sans truncate max-w-[120px]">{customerName}</span>}
+                                    </div>
+                                  ) : (
+                                    <span className="text-xs text-slate-500 italic">Generic</span>
+                                  )}
+                                </td>
+                                <td className="px-6 py-4 text-right">
+                                  <div className="flex justify-end gap-2">
+                                    <button 
+                                      onClick={() => {
+                                        setEditingIncome(item);
+                                        setIncomeForm({
+                                          source: item.source,
+                                          amount: item.amount,
+                                          incomeDate: item.income_date.split('T')[0],
+                                          paymentMethod: item.payment_method || 'Cash',
+                                          notes: item.notes || '',
+                                          orderId: item.order_id || ''
+                                        });
+                                        setIncomeError('');
+                                        setIsIncomeModalOpen(true);
+                                      }}
+                                      title="Edit Income"
+                                      className="p-1.5 bg-[#1f2833]/30 border border-[#2b3a4a]/30 hover:bg-[#1f2833]/55 text-slate-300 rounded-lg transition-colors cursor-pointer flex items-center justify-center"
+                                    >
+                                      <span className="material-symbols-outlined text-[16px]">edit</span>
+                                    </button>
+                                    <button 
+                                      onClick={() => {
+                                        setIncomeToDelete(item);
+                                        setIsIncomeDeleteModalOpen(true);
+                                      }}
+                                      title="Delete Income"
+                                      className="p-1.5 bg-rose-500/10 border border-rose-500/20 hover:bg-rose-500/20 text-rose-400 rounded-lg transition-colors cursor-pointer flex items-center justify-center"
+                                    >
+                                      <span className="material-symbols-outlined text-[16px]">delete</span>
+                                    </button>
+                                  </div>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+
           {/* Fallback Views for uncompleted tabs to preserve visual excellence */}
-          {['income', 'employees', 'tasks', 'reports'].includes(currentTab) && (
+          {['employees', 'tasks', 'reports'].includes(currentTab) && (
             <div className="max-w-4xl mx-auto py-16 text-center">
               <div className="inline-flex p-4 bg-primary/10 text-primary border border-primary/20 rounded-full mb-4">
                 <Info size={36} />
@@ -4617,6 +4900,211 @@ export default function Dashboard() {
                     className="w-full py-2.5 bg-rose-500 text-white font-bold text-xs rounded-xl hover:opacity-90 active:scale-95 transition-all shadow-lg shadow-rose-500/20 flex items-center justify-center gap-1.5 cursor-pointer uppercase tracking-wider"
                   >
                     {deletingExpense ? (
+                      <>
+                        <Loader2 className="animate-spin" size={14} />
+                        Purging...
+                      </>
+                    ) : (
+                      <>
+                        <span className="material-symbols-outlined text-[16px]">delete_forever</span>
+                        Confirm Purge
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* 14. Modal: Add / Edit Income */}
+        {isIncomeModalOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-sm">
+            <div className="w-full max-w-lg glass-card p-6 rounded-2xl shadow-2xl border border-outline-variant select-none animate-fade-in max-h-[90vh] overflow-y-auto">
+              <div className="flex justify-between items-center mb-5 pb-2 border-b border-[#464554]/30">
+                <h3 className="text-base font-bold text-white flex items-center gap-1.5">
+                  <span className="material-symbols-outlined text-primary text-lg">add_card</span>
+                  {editingIncome ? 'Edit Income Transaction' : 'Log Corporate Income'}
+                </h3>
+                <button 
+                  onClick={() => setIsIncomeModalOpen(false)} 
+                  className="p-1 hover:bg-slate-800 text-slate-400 hover:text-white rounded-lg transition-colors cursor-pointer"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+
+              {incomeError && (
+                <div className="mb-4 p-3 bg-error/15 border border-error/20 text-error text-[11px] rounded-xl flex gap-2 items-center">
+                  <AlertCircle size={14} className="flex-shrink-0" />
+                  <span>{incomeError}</span>
+                </div>
+              )}
+
+              <form onSubmit={handleIncomeSubmit} className="space-y-4 text-left">
+                <div className="space-y-1.5">
+                  <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider block">Income Source / Title</label>
+                  <input 
+                    type="text" 
+                    placeholder="e.g. Strategy Consulting Retainer Fee, Shop Sales Settlement" 
+                    value={incomeForm.source}
+                    onChange={(e) => setIncomeForm({ ...incomeForm, source: e.target.value })}
+                    className="w-full bg-[#101415] border border-[#464554]/45 rounded-lg px-4 py-2.5 text-xs text-white focus:border-primary outline-none transition-all placeholder:text-slate-600"
+                    required
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider block">Additional Details / Notes</label>
+                  <textarea 
+                    placeholder="Provide audit descriptions or transaction terms (optional)..." 
+                    value={incomeForm.notes}
+                    onChange={(e) => setIncomeForm({ ...incomeForm, notes: e.target.value })}
+                    className="w-full bg-[#101415] border border-[#464554]/45 rounded-lg px-4 py-2.5 text-xs text-white focus:border-primary outline-none transition-all placeholder:text-slate-600 h-16 resize-none"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider block">Linked Sales Order (Optional)</label>
+                    <select 
+                      value={incomeForm.orderId}
+                      onChange={(e) => setIncomeForm({ ...incomeForm, orderId: e.target.value })}
+                      className="w-full bg-[#101415] border border-[#464554]/45 rounded-lg px-4 py-2.5 text-xs text-white focus:border-primary outline-none transition-all cursor-pointer"
+                    >
+                      <option value="">None / Generic Inflow</option>
+                      {orders.map((ord) => {
+                        const nameStr = `${ord.customer_first_name || ''} ${ord.customer_last_name || ''}`.trim() || 'Walk-in';
+                        return (
+                          <option key={ord.id} value={ord.id}>
+                            Order #{ord.order_number || ord.id} ({nameStr} - ₹{ord.total_amount?.toLocaleString()})
+                          </option>
+                        );
+                      })}
+                    </select>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider block">Amount (₹)</label>
+                    <div className="relative">
+                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">₹</span>
+                      <input 
+                        type="number" 
+                        step="0.01"
+                        placeholder="e.g. 25000.00" 
+                        value={incomeForm.amount}
+                        onChange={(e) => setIncomeForm({ ...incomeForm, amount: e.target.value })}
+                        className="w-full bg-[#101415] border border-[#464554]/45 rounded-lg pl-7 pr-4 py-2.5 text-xs text-white focus:border-primary outline-none transition-all placeholder:text-slate-600 font-mono"
+                        required
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider block">Transaction Date</label>
+                    <input 
+                      type="date" 
+                      value={incomeForm.incomeDate}
+                      onChange={(e) => setIncomeForm({ ...incomeForm, incomeDate: e.target.value })}
+                      className="w-full bg-[#101415] border border-[#464554]/45 rounded-lg px-4 py-2.5 text-xs text-white focus:border-primary outline-none transition-all cursor-pointer font-mono"
+                      required
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider block">Payment Channel</label>
+                    <select 
+                      value={incomeForm.paymentMethod}
+                      onChange={(e) => setIncomeForm({ ...incomeForm, paymentMethod: e.target.value })}
+                      className="w-full bg-[#101415] border border-[#464554]/45 rounded-lg px-4 py-2.5 text-xs text-white focus:border-primary outline-none transition-all cursor-pointer"
+                      required
+                    >
+                      <option value="Cash">Cash</option>
+                      <option value="Bank Transfer">Bank Transfer</option>
+                      <option value="Credit Card">Credit Card</option>
+                      <option value="UPI">UPI</option>
+                      <option value="Cheque">Cheque</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="pt-3 border-t border-[#464554]/20 flex gap-3">
+                  <button 
+                    type="button"
+                    onClick={() => setIsIncomeModalOpen(false)}
+                    className="flex-1 py-2.5 bg-[#1c2325]/50 border border-outline-variant/30 text-slate-300 font-bold text-xs rounded-xl hover:bg-slate-800 transition-all cursor-pointer flex items-center justify-center"
+                  >
+                    Cancel
+                  </button>
+                  <button 
+                    type="submit"
+                    disabled={submittingIncome}
+                    className="flex-1 py-2.5 bg-primary text-on-primary font-bold text-xs rounded-xl hover:opacity-90 active:scale-95 transition-all shadow-lg shadow-primary/20 flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    {submittingIncome ? (
+                      <>
+                        <Loader2 className="animate-spin" size={14} />
+                        Saving...
+                      </>
+                    ) : (
+                      <>
+                        <Plus size={14} />
+                        {editingIncome ? 'Update Income' : 'Log Income'}
+                      </>
+                    )}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+
+        {/* 15. Modal: Delete Income Confirmation */}
+        {isIncomeDeleteModalOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md animate-fade-in">
+            <div className="w-full max-w-sm glass-card p-6 rounded-2xl shadow-2xl border border-outline-variant select-none">
+              <div className="flex justify-between items-center mb-4 pb-2 border-b border-[#2b3a4a]/20">
+                <h3 className="text-base font-bold text-white flex items-center gap-2">
+                  <span className="material-symbols-outlined text-error text-md">warning</span>
+                  Delete Income?
+                </h3>
+                <button 
+                  onClick={() => setIsIncomeDeleteModalOpen(false)} 
+                  className="p-1 hover:bg-slate-800 text-slate-400 hover:text-white rounded-lg transition-colors cursor-pointer"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+
+              <div className="space-y-4 text-left">
+                <p className="text-xs text-slate-300 leading-relaxed">
+                  Are you absolutely sure you want to purge corporate income transaction <span className="font-extrabold text-white">"{incomeToDelete?.source}"</span> of amount <span className="font-extrabold text-white">₹{incomeToDelete?.amount?.toLocaleString('en-IN')}</span>?
+                </p>
+
+                <div className="flex gap-2.5 p-3.5 bg-rose-500/10 border border-rose-500/20 text-rose-400 rounded-xl text-[11px] leading-relaxed">
+                  <span className="material-symbols-outlined text-[16px] text-rose-400 flex-shrink-0 mt-0.5">warning</span>
+                  <span>
+                    <strong>Warning:</strong> Deleting an income transaction is a permanent administrative purge. Total revenue figures and profit summaries will update immediately.
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3 pt-2">
+                  <button 
+                    type="button"
+                    disabled={deletingIncome}
+                    onClick={() => setIsIncomeDeleteModalOpen(false)}
+                    className="w-full py-2.5 bg-slate-900 border border-outline-variant text-slate-300 font-bold text-xs rounded-xl hover:bg-slate-800 transition-all flex items-center justify-center cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button 
+                    onClick={handleIncomeDelete}
+                    disabled={deletingIncome}
+                    className="w-full py-2.5 bg-rose-500 text-white font-bold text-xs rounded-xl hover:opacity-90 active:scale-95 transition-all shadow-lg shadow-rose-500/20 flex items-center justify-center gap-1.5 cursor-pointer uppercase tracking-wider"
+                  >
+                    {deletingIncome ? (
                       <>
                         <Loader2 className="animate-spin" size={14} />
                         Purging...

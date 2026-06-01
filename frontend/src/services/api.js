@@ -437,4 +437,62 @@ export const authService = {
       });
     },
   },
+  incomeService: {
+    async getAll(accessToken) {
+      return request('/income', {
+        method: 'GET',
+        headers: {
+          'Authorization': `Bearer ${accessToken}`,
+        },
+      });
+    },
+    async getById(accessToken, id) {
+      return request(`/income/${id}`, {
+        method: 'GET',
+        headers: {
+          'Authorization': `Bearer ${accessToken}`,
+        },
+      });
+    },
+    async create(accessToken, incomeData) {
+      return request('/income', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({
+          order_id: incomeData.orderId || null,
+          source: incomeData.source,
+          amount: incomeData.amount,
+          income_date: incomeData.incomeDate,
+          payment_method: incomeData.paymentMethod || 'Cash',
+          notes: incomeData.notes || null
+        }),
+      });
+    },
+    async update(accessToken, id, incomeData) {
+      return request(`/income/${id}`, {
+        method: 'PUT',
+        headers: {
+          'Authorization': `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({
+          order_id: incomeData.orderId || null,
+          source: incomeData.source,
+          amount: incomeData.amount,
+          income_date: incomeData.incomeDate,
+          payment_method: incomeData.paymentMethod || 'Cash',
+          notes: incomeData.notes || null
+        }),
+      });
+    },
+    async delete(accessToken, id) {
+      return request(`/income/${id}`, {
+        method: 'DELETE',
+        headers: {
+          'Authorization': `Bearer ${accessToken}`,
+        },
+      });
+    },
+  },
 };

@@ -1,4 +1,6 @@
 import * as Product from '../models/productModel.js';
+import { createExpense } from '../models/expenseModel.js';
+import * as db from '../db.js';
 
 /**
  * Retrieve all product ledger listings
@@ -68,6 +70,42 @@ export async function createProduct(req, res) {
       status: status || 'active',
       created_by: req.user.id
     });
+
+    // Automatically generate expense if cost_price and stock_quantity are positive
+    const initialCost = (cost_price ? parseFloat(cost_price) : 0) * (stock_quantity ? parseInt(stock_quantity) : 0);
+    if (initialCost > 0) {
+      try {
+        // Find the 'Operations' category ID or any category as fallback
+        const catRes = await db.query(
+          "SELECT id FROM expense_categories WHERE LOWER(name) = 'operations' LIMIT 1"
+        );
+        let expense_category_id = catRes.rows[0] ? catRes.rows[0].id : null;
+        
+        // If 'Operations' does not exist, get the first available category
+        if (!expense_category_id) {
+          const fallbackCatRes = await db.query(
+            "SELECT id FROM expense_categories LIMIT 1"
+          );
+          expense_category_id = fallbackCatRes.rows[0] ? fallbackCatRes.rows[0].id : null;
+        }
+
+        // Log the expense
+        await createExpense({
+          expense_category_id,
+          title: `Inventory Stock - ${name.trim()}${sku ? ` (${sku.trim()})` : ''}`,
+          description: `Auto-generated operational cost for initial inventory stock of product: ${name.trim()}. Cost per unit: ₹${parseFloat(cost_price).toFixed(2)}, Quantity: ${parseInt(stock_quantity)}.`,
+          amount: initialCost,
+          expense_date: new Date().toISOString().split('T')[0],
+          payment_method: 'Bank Transfer',
+          vendor_name: brand ? brand.trim() : 'System Inventory Intake',
+          status: 'approved',
+          created_by: req.user.id
+        });
+      } catch (expenseErr) {
+        // Log the error but do not block product creation response
+        console.error('Failed to auto-generate inventory expense:', expenseErr);
+      }
+    }
 
     res.status(201).json({
       status: 'success',
