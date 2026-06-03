@@ -495,4 +495,111 @@ export const authService = {
       });
     },
   },
+  employeeService: {
+    async getAll(accessToken) {
+      return request('/employees', {
+        method: 'GET',
+        headers: {
+          'Authorization': `Bearer ${accessToken}`,
+        },
+      });
+    },
+    async create(accessToken, employeeData) {
+      return request('/employees', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({
+          first_name: employeeData.firstName,
+          last_name: employeeData.lastName || null,
+          email: employeeData.email,
+          phone: employeeData.phone || null,
+          password: employeeData.password,
+          role: employeeData.role || 'employee',
+          department: employeeData.department || 'Operations',
+          salary: employeeData.salary ? parseFloat(employeeData.salary) : 0,
+          hire_date: employeeData.hireDate || null,
+          profile_image: employeeData.profileImage || null
+        }),
+      });
+    },
+    async update(accessToken, id, employeeData) {
+      return request(`/employees/${id}`, {
+        method: 'PUT',
+        headers: {
+          'Authorization': `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({
+          first_name: employeeData.firstName,
+          last_name: employeeData.lastName || null,
+          phone: employeeData.phone || null,
+          role: employeeData.role,
+          department: employeeData.department,
+          salary: employeeData.salary ? parseFloat(employeeData.salary) : 0,
+          hire_date: employeeData.hireDate,
+          is_active: employeeData.isActive,
+          profile_image: employeeData.profileImage || null
+        }),
+      });
+    },
+    async delete(accessToken, id) {
+      return request(`/employees/${id}`, {
+        method: 'DELETE',
+        headers: {
+          'Authorization': `Bearer ${accessToken}`,
+        },
+      });
+    },
+  },
+  taskService: {
+    async getAll(accessToken) {
+      return request('/tasks', {
+        method: 'GET',
+        headers: {
+          'Authorization': `Bearer ${accessToken}`,
+        },
+      });
+    },
+    async create(accessToken, taskData) {
+      return request('/tasks', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({
+          title: taskData.title,
+          description: taskData.description || null,
+          status: taskData.status || 'todo',
+          priority: taskData.priority || 'medium',
+          due_date: taskData.dueDate || null,
+          assigned_to: taskData.assignedTo || null,
+        }),
+      });
+    },
+    async update(accessToken, id, taskData) {
+      return request(`/tasks/${id}`, {
+        method: 'PUT',
+        headers: {
+          'Authorization': `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({
+          title: taskData.title,
+          description: taskData.description,
+          status: taskData.status,
+          priority: taskData.priority,
+          due_date: taskData.dueDate,
+          assigned_to: taskData.assignedTo,
+        }),
+      });
+    },
+    async delete(accessToken, id) {
+      return request(`/tasks/${id}`, {
+        method: 'DELETE',
+        headers: {
+          'Authorization': `Bearer ${accessToken}`,
+        },
+      });
+    },
+  },
 };

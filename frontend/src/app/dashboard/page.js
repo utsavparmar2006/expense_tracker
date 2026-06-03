@@ -98,11 +98,23 @@ export default function Dashboard() {
     orderStatus: 'pending'
   });
 
-  const [tasks, setTasks] = useState([
-    { id: 1, priority: 'High Priority', priorityColor: 'bg-error/20 text-error border-error/15', title: 'Audit Q3 Financials', percent: 75, due: 'Due in 2 days', progressColor: 'bg-primary', members: ['https://lh3.googleusercontent.com/aida-public/AB6AXuB4ZVanfhexxOmDF-Gb_lqtSnVn_7FDI5eulalRNYVhnOVTRNKKhUWmWbdrCe5371DwhIBgR0XfZO7vr2F-3KQqRDK7rNwiMcdDR5hknNA1zMR32TAhDJAUAfhxUSFO6FS0yKTeTB_ItwV0TXIj4UtiZC7Ufhu4wUPuWelARmxgV-PLzRro1_HKpJfXJRUQvsrdw78FldshbctDVGR1u7pbNmw0Q8S8-9ytdm0ldPEnJ4nZyN6glUxObwVGvsYYFnqs1aQI_EyvbqY', 'https://lh3.googleusercontent.com/aida-public/AB6AXuCIndAZGDcHjqHMWDGrQkkE8UxF14MRdm8BSQMaUij2FMUTxl9gWMAF9LRwoV9iU6-hDjbBQvFWgYLI19Z58kqej_O2OLTnU-03mOHSk-qt3XQjfnmkNb1Njtnt_odfbDSZqtVdls5aPWfLTj6h7VJLOPlxMWXKm_Ub3Xv7rv5mCytN8RMKjXe7IfE6aKjaCXc7EjpXnylU3M5uuWeD3z5weND0haBDq7ym9iTD9w-uYrKzy1-PfQvGS92L8eK1AtBj2lzfAwFZltY'] },
-    { id: 2, priority: 'Medium', priorityColor: 'bg-tertiary/20 text-tertiary border-tertiary/15', title: 'Onboard New Supplier', percent: 30, due: 'Due in 5 days', progressColor: 'bg-tertiary', members: ['https://lh3.googleusercontent.com/aida-public/AB6AXuAwKpbIQRvHvxBnqE-Gvvo1SsFHAJvDr2h3Z_dmg_brsRl7tDKn9Hp-GaBIuzIlhLqYBTsN9vL6X1Lw8t7D06e_nwcA5F0PzIeJ5YNG9PgiXGcRe9WFmIr3Ja_LP89BW7aJtO0SGD5u8fH282v7LRQpmoqdYIeEGknie05FwXPHtERYnnBieJLpcjV_4GRxmeZZMlBR5wiW4LB3FKHfuzd65np0qWeJwIwMLOomBkkQR_W8wFPqkxDkHT-9AusqEpRSeLEkjttSNNc'] },
-    { id: 3, priority: 'Low', priorityColor: 'bg-secondary/20 text-secondary border-secondary/15', title: 'Update Employee Handbook', percent: 95, due: 'Due Tomorrow', progressColor: 'bg-secondary', members: [] }
-  ]);
+  const [tasks, setTasks] = useState([]);
+  const [tasksLoading, setTasksLoading] = useState(false);
+  const [taskSearch, setTaskSearch] = useState('');
+  const [editingTask, setEditingTask] = useState(null);
+  const [taskForm, setTaskForm] = useState({
+    title: '',
+    description: '',
+    status: 'todo',
+    priority: 'medium',
+    dueDate: '',
+    assignedTo: ''
+  });
+  const [taskError, setTaskError] = useState('');
+  const [submittingTask, setSubmittingTask] = useState(false);
+  const [isTaskDeleteModalOpen, setIsTaskDeleteModalOpen] = useState(false);
+  const [taskToDelete, setTaskToDelete] = useState(null);
+  const [deletingTask, setDeletingTask] = useState(false);
 
   const [products, setProducts] = useState([]);
   const [productsLoading, setProductsLoading] = useState(false);
@@ -153,6 +165,31 @@ export default function Dashboard() {
   const [customerToDelete, setCustomerToDelete] = useState(null);
   const [deletingCustomer, setDeletingCustomer] = useState(false);
 
+  // Employees Module States
+  const [employees, setEmployees] = useState([]);
+  const [employeesLoading, setEmployeesLoading] = useState(false);
+  const [employeeSearch, setEmployeeSearch] = useState('');
+  const [isEmployeeModalOpen, setIsEmployeeModalOpen] = useState(false);
+  const [isEmployeeDeleteModalOpen, setIsEmployeeDeleteModalOpen] = useState(false);
+  const [editingEmployee, setEditingEmployee] = useState(null);
+  const [employeeForm, setEmployeeForm] = useState({
+    firstName: '',
+    lastName: '',
+    email: '',
+    phone: '',
+    password: '',
+    role: 'employee',
+    department: 'Operations',
+    salary: '',
+    hireDate: new Date().toISOString().split('T')[0],
+    isActive: true,
+    profileImage: ''
+  });
+  const [employeeError, setEmployeeError] = useState('');
+  const [submittingEmployee, setSubmittingEmployee] = useState(false);
+  const [employeeToDelete, setEmployeeToDelete] = useState(null);
+  const [deletingEmployee, setDeletingEmployee] = useState(false);
+
   // Modal Open/Close States
   const [isExpenseModalOpen, setIsExpenseModalOpen] = useState(false);
   const [isOrderModalOpen, setIsOrderModalOpen] = useState(false);
@@ -160,7 +197,6 @@ export default function Dashboard() {
 
   // Form Fields States
   const [orderForm, setOrderForm] = useState({ customer: '', amount: '', status: 'PAID' });
-  const [taskForm, setTaskForm] = useState({ title: '', priority: 'High Priority', percent: '' });
 
   // Custom mock product images for visual excellence
   const mockProductImages = [
@@ -427,6 +463,36 @@ export default function Dashboard() {
     }
   };
 
+  const fetchEmployees = async () => {
+    if (!accessToken) return;
+    setEmployeesLoading(true);
+    try {
+      const res = await authService.employeeService.getAll(accessToken);
+      if (res && res.employees) {
+        setEmployees(res.employees);
+      }
+    } catch (err) {
+      console.error('Failed to fetch employees:', err);
+    } finally {
+      setEmployeesLoading(false);
+    }
+  };
+
+  const fetchTasks = async () => {
+    if (!accessToken) return;
+    setTasksLoading(true);
+    try {
+      const res = await authService.taskService.getAll(accessToken);
+      if (res && res.tasks) {
+        setTasks(res.tasks);
+      }
+    } catch (err) {
+      console.error('Failed to fetch tasks:', err);
+    } finally {
+      setTasksLoading(false);
+    }
+  };
+
   useEffect(() => {
     if (accessToken) {
       fetchCategories();
@@ -436,6 +502,8 @@ export default function Dashboard() {
       fetchExpenses();
       fetchExpenseCategories();
       fetchIncomes();
+      fetchEmployees();
+      fetchTasks();
     }
   }, [accessToken]);
 
@@ -456,11 +524,18 @@ export default function Dashboard() {
       fetchExpenseCategories();
     } else if (currentTab === 'income') {
       fetchIncomes();
+    } else if (currentTab === 'employees') {
+      fetchEmployees();
+    } else if (currentTab === 'tasks') {
+      fetchTasks();
+      fetchEmployees();
     } else if (currentTab === 'dashboard') {
       fetchProducts();
       fetchOrders();
       fetchExpenses();
       fetchIncomes();
+      fetchEmployees();
+      fetchTasks();
     }
   }, [currentTab]);
 
@@ -934,6 +1009,90 @@ export default function Dashboard() {
     }
   };
 
+  const handleEmployeeSubmit = async (e) => {
+    e.preventDefault();
+    setEmployeeError('');
+
+    if (!employeeForm.firstName.trim()) {
+      setEmployeeError('First name is required.');
+      return;
+    }
+    if (!editingEmployee) {
+      if (!employeeForm.email.trim()) {
+        setEmployeeError('Email address is required.');
+        return;
+      }
+      if (!employeeForm.password || employeeForm.password.trim().length < 6) {
+        setEmployeeError('A password of at least 6 characters is required.');
+        return;
+      }
+    }
+
+    if (employeeForm.salary !== '' && (isNaN(parseFloat(employeeForm.salary)) || parseFloat(employeeForm.salary) < 0)) {
+      setEmployeeError('Salary must be a positive number.');
+      return;
+    }
+
+    setSubmittingEmployee(true);
+    try {
+      const payload = {
+        firstName: employeeForm.firstName.trim(),
+        lastName: employeeForm.lastName.trim() || null,
+        email: employeeForm.email.trim(),
+        phone: employeeForm.phone.trim() || null,
+        password: employeeForm.password,
+        role: employeeForm.role,
+        department: employeeForm.department || 'Operations',
+        salary: employeeForm.salary ? parseFloat(employeeForm.salary) : 0,
+        isActive: employeeForm.isActive,
+        hireDate: employeeForm.hireDate,
+        profileImage: employeeForm.profileImage || null
+      };
+
+      if (editingEmployee) {
+        await authService.employeeService.update(accessToken, editingEmployee.id, payload);
+      } else {
+        await authService.employeeService.create(accessToken, payload);
+      }
+
+      setEmployeeForm({
+        firstName: '',
+        lastName: '',
+        email: '',
+        phone: '',
+        password: '',
+        role: 'employee',
+        department: 'Operations',
+        salary: '',
+        hireDate: new Date().toISOString().split('T')[0],
+        isActive: true,
+        profileImage: ''
+      });
+      setEditingEmployee(null);
+      setIsEmployeeModalOpen(false);
+      await fetchEmployees();
+    } catch (err) {
+      setEmployeeError(err.message || 'Failed to save employee profile.');
+    } finally {
+      setSubmittingEmployee(false);
+    }
+  };
+
+  const handleEmployeeDelete = async () => {
+    if (!employeeToDelete) return;
+    setDeletingEmployee(true);
+    try {
+      await authService.employeeService.delete(accessToken, employeeToDelete.id);
+      setIsEmployeeDeleteModalOpen(false);
+      setEmployeeToDelete(null);
+      await fetchEmployees();
+    } catch (err) {
+      alert(err.message || 'Failed to delete employee profile.');
+    } finally {
+      setDeletingEmployee(false);
+    }
+  };
+
   const handleOrderSubmit = async (e) => {
     e.preventDefault();
     setOrderError('');
@@ -1054,33 +1213,192 @@ export default function Dashboard() {
     }
   };
 
-  const handleTaskSubmit = (e) => {
+  const handleTaskSubmit = async (e) => {
     e.preventDefault();
-    if (!taskForm.title || !taskForm.percent) return;
-    
-    let priorityColor = 'bg-secondary/20 text-secondary border-secondary/15';
-    let progressColor = 'bg-secondary';
-    if (taskForm.priority === 'High Priority') {
-      priorityColor = 'bg-error/20 text-error border-error/15';
-      progressColor = 'bg-primary';
-    } else if (taskForm.priority === 'Medium') {
-      priorityColor = 'bg-tertiary/20 text-tertiary border-tertiary/15';
-      progressColor = 'bg-tertiary';
+    setTaskError('');
+
+    if (!taskForm.title || !taskForm.title.trim()) {
+      setTaskError('Task title is required.');
+      return;
     }
 
-    const newTask = {
-      id: Date.now(),
-      priority: taskForm.priority,
-      priorityColor,
-      title: taskForm.title,
-      percent: parseInt(taskForm.percent),
-      due: 'Due in 4 days',
-      progressColor,
-      members: []
+    setSubmittingTask(true);
+    try {
+      const payload = {
+        title: taskForm.title.trim(),
+        description: taskForm.description ? taskForm.description.trim() : null,
+        status: taskForm.status || 'todo',
+        priority: taskForm.priority || 'medium',
+        dueDate: taskForm.dueDate ? taskForm.dueDate : null,
+        assignedTo: taskForm.assignedTo ? parseInt(taskForm.assignedTo) : null
+      };
+
+      if (editingTask) {
+        await authService.taskService.update(accessToken, editingTask.id, payload);
+      } else {
+        await authService.taskService.create(accessToken, payload);
+      }
+
+      setTaskForm({
+        title: '',
+        description: '',
+        status: 'todo',
+        priority: 'medium',
+        dueDate: '',
+        assignedTo: ''
+      });
+      setIsTaskModalOpen(false);
+      setEditingTask(null);
+      await fetchTasks();
+    } catch (err) {
+      setTaskError(err.message || 'Failed to save task.');
+    } finally {
+      setSubmittingTask(false);
+    }
+  };
+
+  const handleTaskDelete = async () => {
+    if (!taskToDelete) return;
+    setDeletingTask(true);
+    try {
+      await authService.taskService.delete(accessToken, taskToDelete.id);
+      setIsTaskDeleteModalOpen(false);
+      setTaskToDelete(null);
+      await fetchTasks();
+    } catch (err) {
+      alert(err.message || 'Failed to delete task.');
+    } finally {
+      setDeletingTask(false);
+    }
+  };
+
+  const handleStatusChange = async (taskId, newStatus) => {
+    try {
+      await authService.taskService.update(accessToken, taskId, { status: newStatus });
+      await fetchTasks();
+    } catch (err) {
+      alert(err.message || 'Failed to update task status.');
+    }
+  };
+
+  const renderTaskCard = (task) => {
+    const initials = `${task.assignee_first_name?.[0] || ''}${task.assignee_last_name?.[0] || ''}`.toUpperCase() || '?';
+    const colorIndex = (task.assigned_to || 0) % 5;
+    const gradients = [
+      'from-[#e06666]/35 to-[#cc0000]/25 text-[#f4c2c2] border-[#cc0000]/15',
+      'from-[#93c47d]/35 to-[#38761d]/25 text-[#b6d7a8] border-[#38761d]/15',
+      'from-[#76a5af]/35 to-[#1155cc]/25 text-[#a4c2f4] border-[#1155cc]/15',
+      'from-[#ffd966]/35 to-[#f1c232]/25 text-[#ffe599] border-[#f1c232]/15',
+      'from-[#8e7cc3]/35 to-[#351c75]/25 text-[#b4a7d6] border-[#351c75]/15'
+    ];
+    const gradientClass = gradients[colorIndex];
+
+    const priorityColors = {
+      high: 'bg-rose-500/20 text-rose-400 border border-rose-500/30',
+      medium: 'bg-amber-500/20 text-amber-400 border border-amber-500/30',
+      low: 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
     };
-    setTasks([newTask, ...tasks]);
-    setTaskForm({ title: '', priority: 'High Priority', percent: '' });
-    setIsTaskModalOpen(false);
+    const priorityColor = priorityColors[task.priority] || priorityColors.medium;
+
+    return (
+      <div key={task.id} className="p-4 bg-[#101415]/75 border border-outline-variant/20 rounded-xl space-y-3 relative hover:border-primary/50 transition-colors shadow">
+        
+        {/* Priority & Actions */}
+        <div className="flex justify-between items-center">
+          <span className={`px-2 py-0.5 text-[9px] font-bold rounded uppercase tracking-wider ${priorityColor}`}>
+            {task.priority}
+          </span>
+          
+          {(user?.role === 'admin' || user?.role === 'manager') && (
+            <div className="flex items-center gap-1">
+              <button 
+                onClick={() => {
+                  setEditingTask(task);
+                  setTaskForm({
+                    title: task.title,
+                    description: task.description || '',
+                    status: task.status,
+                    priority: task.priority,
+                    dueDate: task.due_date ? task.due_date.split('T')[0] : '',
+                    assignedTo: task.assigned_to || ''
+                  });
+                  setTaskError('');
+                  setIsTaskModalOpen(true);
+                }}
+                className="p-1.5 bg-[#4edea3]/10 border border-[#4edea3]/20 hover:bg-[#4edea3]/20 text-[#4edea3] rounded-lg transition-colors cursor-pointer flex items-center justify-center"
+                title="Edit Task"
+              >
+                <span className="material-symbols-outlined text-[14px]">edit</span>
+              </button>
+              <button 
+                onClick={() => {
+                  setTaskToDelete(task);
+                  setIsTaskDeleteModalOpen(true);
+                }}
+                className="p-1.5 bg-rose-500/10 border border-rose-500/20 hover:bg-rose-500/20 text-rose-400 rounded-lg transition-colors cursor-pointer flex items-center justify-center"
+                title="Delete Task"
+              >
+                <span className="material-symbols-outlined text-[14px]">delete</span>
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Title & Description */}
+        <div>
+          <h4 className="text-xs font-bold text-white line-clamp-1">{task.title}</h4>
+          {task.description && (
+            <p className="text-[11px] text-slate-400 mt-1 line-clamp-2 leading-relaxed">{task.description}</p>
+          )}
+        </div>
+
+        {/* Due Date Indicator */}
+        <div className="flex items-center gap-1 text-[10px] text-slate-500">
+          <span className="material-symbols-outlined text-[14px]">calendar_today</span>
+          <span>
+            {task.due_date ? `Due: ${new Date(task.due_date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}` : 'No deadline'}
+          </span>
+        </div>
+
+        {/* Assignee Badge & Status dropdown */}
+        <div className="pt-2 border-t border-[#2b3a4a]/10 flex items-center justify-between gap-2">
+          {/* Assignee */}
+          <div className="flex items-center gap-1.5 flex-1 min-w-0">
+            {task.assigned_to ? (
+              <>
+                <div className={`w-6 h-6 rounded-full bg-gradient-to-br ${gradientClass} flex items-center justify-center font-bold text-[9px] border flex-shrink-0`}>
+                  {initials}
+                </div>
+                <div className="leading-none min-w-0 flex-1">
+                  <p className="text-[10px] font-bold text-white truncate">
+                    {task.assignee_first_name}
+                  </p>
+                  {task.assignee_department && (
+                    <span className="text-[8px] text-slate-500 block truncate">
+                      {task.assignee_department}
+                    </span>
+                  )}
+                </div>
+              </>
+            ) : (
+              <span className="text-[9px] text-slate-500 italic">Unassigned</span>
+            )}
+          </div>
+
+          {/* Quick status dropdown */}
+          <select 
+            value={task.status}
+            onChange={(e) => handleStatusChange(task.id, e.target.value)}
+            className="bg-[#101415] border border-outline-variant/20 rounded px-1.5 py-0.5 text-[9px] text-slate-300 font-semibold focus:border-primary outline-none transition-all cursor-pointer flex-shrink-0"
+          >
+            <option value="todo">To Do</option>
+            <option value="in_progress">In Progress</option>
+            <option value="completed">Completed</option>
+          </select>
+        </div>
+
+      </div>
+    );
   };
 
   return (
@@ -1637,33 +1955,65 @@ export default function Dashboard() {
                   </div>
 
                   <div className="space-y-6 select-none">
-                    {tasks.map((task) => (
-                      <div key={task.id} className="space-y-2.5">
-                        <div className="flex justify-between items-start">
-                          <div>
-                            <span className={`${task.priorityColor} text-[8px] px-2 py-0.5 rounded font-extrabold uppercase tracking-wide border`}>
-                              {task.priority}
-                            </span>
-                            <h5 className="text-xs font-bold text-white mt-1.5">{task.title}</h5>
-                          </div>
-                          
-                          {task.members.length > 0 && (
-                            <div className="flex -space-x-1.5">
-                              {task.members.map((imgUrl, i) => (
-                                <img key={i} alt="avatar" className="w-5.5 h-5.5 rounded-full border-2 border-surface object-cover shadow" src={imgUrl} />
-                              ))}
+                    {tasks.map((task) => {
+                      const priorityColors = {
+                        high: 'bg-rose-500/20 text-rose-400 border border-rose-500/30',
+                        medium: 'bg-amber-500/20 text-amber-400 border border-amber-500/30',
+                        low: 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
+                      };
+                      const priorityColor = priorityColors[task.priority] || priorityColors.medium;
+
+                      const progressPercents = {
+                        todo: 10,
+                        in_progress: 50,
+                        completed: 100
+                      };
+                      const progressPercent = progressPercents[task.status] || 0;
+
+                      const progressColors = {
+                        todo: 'bg-rose-500',
+                        in_progress: 'bg-amber-500',
+                        completed: 'bg-emerald-500'
+                      };
+                      const progressColor = progressColors[task.status] || 'bg-slate-500';
+
+                      const initials = `${task.assignee_first_name?.[0] || ''}${task.assignee_last_name?.[0] || ''}`.toUpperCase() || '?';
+                      const colorIndex = (task.assigned_to || 0) % 5;
+                      const gradients = [
+                        'from-[#e06666]/35 to-[#cc0000]/25 text-[#f4c2c2] border-[#cc0000]/15',
+                        'from-[#93c47d]/35 to-[#38761d]/25 text-[#b6d7a8] border-[#38761d]/15',
+                        'from-[#76a5af]/35 to-[#1155cc]/25 text-[#a4c2f4] border-[#1155cc]/15',
+                        'from-[#ffd966]/35 to-[#f1c232]/25 text-[#ffe599] border-[#f1c232]/15',
+                        'from-[#8e7cc3]/35 to-[#351c75]/25 text-[#b4a7d6] border-[#351c75]/15'
+                      ];
+                      const gradientClass = gradients[colorIndex];
+
+                      return (
+                        <div key={task.id} className="space-y-2.5">
+                          <div className="flex justify-between items-start">
+                            <div>
+                              <span className={`${priorityColor} text-[8px] px-2 py-0.5 rounded font-extrabold uppercase tracking-wide border`}>
+                                {task.priority}
+                              </span>
+                              <h5 className="text-xs font-bold text-white mt-1.5">{task.title}</h5>
                             </div>
-                          )}
+                            
+                            {task.assigned_to && (
+                              <div className={`w-5.5 h-5.5 rounded-full bg-gradient-to-br ${gradientClass} flex items-center justify-center font-bold text-[9px] border shadow`} title={`${task.assignee_first_name} ${task.assignee_last_name || ''}`}>
+                                {initials}
+                              </div>
+                            )}
+                          </div>
+                          <div className="w-full bg-surface-container-highest rounded-full h-1.5 overflow-hidden border border-slate-800/40">
+                            <div className={`h-full ${progressColor} rounded-full transition-all`} style={{ width: `${progressPercent}%` }}></div>
+                          </div>
+                          <div className="flex justify-between text-[9px] font-semibold text-on-surface-variant font-mono">
+                            <span className="capitalize">{task.status?.replace('_', ' ')} ({progressPercent}%)</span>
+                            <span>{task.due_date ? new Date(task.due_date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : 'No deadline'}</span>
+                          </div>
                         </div>
-                        <div className="w-full bg-surface-container-highest rounded-full h-1.5 overflow-hidden border border-slate-800/40">
-                          <div className={`h-full ${task.progressColor} rounded-full transition-all`} style={{ width: `${task.percent}%` }}></div>
-                        </div>
-                        <div className="flex justify-between text-[9px] font-semibold text-on-surface-variant font-mono">
-                          <span>{task.percent}% Complete</span>
-                          <span>{task.due}</span>
-                        </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
 
                   <button 
@@ -3022,8 +3372,383 @@ export default function Dashboard() {
             </>
           )}
 
+          {currentTab === 'employees' && (
+            /* ========================================================================= */
+            /* 15. CORPORATE HR & EMPLOYEE CRM DIRECTORY                                 */
+            /* ========================================================================= */
+            <>
+              {/* Header & HR Actions */}
+              <div className="flex flex-col md:flex-row md:items-end justify-between mb-8 gap-4 mt-2">
+                <div>
+                  <h2 className="font-headline-lg text-white text-3xl font-extrabold tracking-tight">Corporate Staff Directory</h2>
+                  <p className="text-sm text-on-surface-variant mt-1 leading-relaxed">
+                    Manage human resource department assignments, active system roles, and confidential payroll parameters.
+                  </p>
+                </div>
+                {user?.role === 'admin' && (
+                  <div className="flex gap-3">
+                    <button 
+                      onClick={() => {
+                        setEditingEmployee(null);
+                        setEmployeeForm({
+                          firstName: '',
+                          lastName: '',
+                          email: '',
+                          phone: '',
+                          password: '',
+                          role: 'employee',
+                          department: 'Operations',
+                          salary: '',
+                          isActive: true,
+                          hireDate: new Date().toISOString().split('T')[0],
+                          profileImage: ''
+                        });
+                        setEmployeeError('');
+                        setIsEmployeeModalOpen(true);
+                      }}
+                      className="flex items-center gap-2 bg-primary text-on-primary px-5 py-2.5 rounded-lg text-xs font-bold shadow-lg shadow-primary/20 hover:opacity-90 active:scale-95 transition-all cursor-pointer"
+                    >
+                      <Plus size={16} />
+                      Register Employee
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {/* Filtering search bar */}
+              <div className="mb-6 max-w-md">
+                <div className="relative">
+                  <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-outline text-slate-500">search</span>
+                  <input 
+                    className="w-full bg-[#1c2325]/50 border border-outline-variant/30 rounded-lg pl-10 pr-4 py-2.5 text-xs text-white focus:border-primary outline-none transition-all placeholder-slate-600" 
+                    placeholder="Search staff by name, department, role, or phone..." 
+                    type="text"
+                    value={employeeSearch}
+                    onChange={(e) => setEmployeeSearch(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              {/* Staff Directory Deck/Grid */}
+              {employeesLoading ? (
+                <div className="flex flex-col items-center justify-center py-20">
+                  <Loader2 className="animate-spin text-primary w-10 h-10 mb-4" />
+                  <p className="text-xs text-slate-400 font-semibold tracking-wide">Loading staff directory...</p>
+                </div>
+              ) : employees.length === 0 ? (
+                <div className="glass-card rounded-2xl p-12 text-center max-w-lg mx-auto">
+                  <div className="inline-flex p-4 bg-primary/10 text-primary border border-primary/20 rounded-full mb-4">
+                    <span className="material-symbols-outlined text-[36px]">group</span>
+                  </div>
+                  <h4 className="text-base font-bold text-white mb-2">No employee registered</h4>
+                  <p className="text-xs text-slate-400 leading-relaxed mb-6">
+                    Start establishing your enterprise workforce profiles by registering your first employee account.
+                  </p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                  {employees
+                    .filter(item => {
+                      const nameStr = `${item.first_name || ''} ${item.last_name || ''}`.toLowerCase();
+                      const deptStr = (item.department || '').toLowerCase();
+                      const roleStr = (item.role || '').toLowerCase();
+                      const phoneStr = (item.phone || '').toLowerCase();
+                      const query = employeeSearch.toLowerCase();
+                      return nameStr.includes(query) || deptStr.includes(query) || roleStr.includes(query) || phoneStr.includes(query);
+                    })
+                    .map((item) => {
+                      const initials = `${item.first_name?.[0] || ''}${item.last_name?.[0] || ''}`.toUpperCase() || 'E';
+                      
+                      // Predefined Harmoni HSL Gradients for initial circle
+                      const colorIndex = item.id % 5;
+                      const gradients = [
+                        'from-[#e06666]/35 to-[#cc0000]/25 text-[#f4c2c2] border-[#cc0000]/15',
+                        'from-[#93c47d]/35 to-[#38761d]/25 text-[#b6d7a8] border-[#38761d]/15',
+                        'from-[#76a5af]/35 to-[#1155cc]/25 text-[#a4c2f4] border-[#1155cc]/15',
+                        'from-[#ffd966]/35 to-[#f1c232]/25 text-[#ffe599] border-[#f1c232]/15',
+                        'from-[#8e7cc3]/35 to-[#351c75]/25 text-[#b4a7d6] border-[#351c75]/15'
+                      ];
+                      
+                      const canManage = user?.role === 'admin';
+                      const canViewSalary = ['admin', 'manager'].includes(user?.role);
+                      const salaryDisplay = item.salary ? `₹${item.salary.toLocaleString('en-IN')}` : '₹0';
+                      const hireDate = item.hire_date ? new Date(item.hire_date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : 'N/A';
+
+                      return (
+                        <div key={item.id} className={`glass-card rounded-2xl p-6 relative overflow-hidden transition-all duration-300 hover:-translate-y-1 hover:shadow-2xl border ${item.is_active ? 'border-outline-variant/15' : 'border-rose-500/20 bg-rose-500/5'}`}>
+                          
+                          {/* Inner Radial Glow */}
+                          <div className="absolute inset-0 bg-radial-glow opacity-0 hover:opacity-10 transition-opacity pointer-events-none duration-500" />
+                          
+                          {/* Top Row: Initials Circle & Status Badges */}
+                          <div className="flex justify-between items-start mb-5 relative z-10">
+                            <div className={`w-12 h-12 rounded-full bg-gradient-to-tr ${gradients[colorIndex]} border flex items-center justify-center font-extrabold text-sm tracking-widest shadow-inner`}>
+                              {initials}
+                            </div>
+                            <div className="flex flex-col items-end gap-1.5">
+                              {/* Role Badge */}
+                              <span className={`text-[9px] uppercase tracking-widest px-2.5 py-0.5 rounded-full font-bold border ${
+                                item.role === 'admin' 
+                                  ? 'bg-[#1155cc]/20 text-[#a4c2f4] border-[#1155cc]/20'
+                                  : item.role === 'manager'
+                                    ? 'bg-[#38761d]/20 text-[#b6d7a8] border-[#38761d]/20'
+                                    : 'bg-[#5b5b5b]/20 text-slate-300 border-[#5b5b5b]/20'
+                              }`}>
+                                {item.role}
+                              </span>
+                              {/* Status Chip */}
+                              <span className={`text-[8px] uppercase tracking-widest px-2 py-0.5 rounded-full font-extrabold ${
+                                item.is_active 
+                                  ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/10'
+                                  : 'bg-rose-500/15 text-rose-400 border border-rose-500/10'
+                              }`}>
+                                {item.is_active ? 'Active' : 'Inactive'}
+                              </span>
+                            </div>
+                          </div>
+
+                          {/* Body Information */}
+                          <div className="relative z-10 text-left mb-6">
+                            <h4 className="text-base font-extrabold text-white truncate max-w-[200px]" title={`${item.first_name} ${item.last_name || ''}`}>
+                              {item.first_name} {item.last_name || ''}
+                            </h4>
+                            <p className="text-[10px] text-primary font-bold font-mono tracking-wide mt-0.5 uppercase">{item.department || 'Operations'}</p>
+                            
+                            {/* Detailed List grids */}
+                            <div className="mt-4 space-y-2 border-t border-outline-variant/10 pt-3 text-[11px]">
+                              <div className="flex items-center justify-between text-slate-400">
+                                <span>Email</span>
+                                <span className="text-white font-medium truncate max-w-[140px] hover:text-primary transition-colors cursor-pointer" title={item.email} onClick={() => navigator.clipboard.writeText(item.email)}>
+                                  {item.email}
+                                </span>
+                              </div>
+                              <div className="flex items-center justify-between text-slate-400">
+                                <span>Phone</span>
+                                <span className="text-white font-medium">{item.phone || 'N/A'}</span>
+                              </div>
+                              <div className="flex items-center justify-between text-slate-400">
+                                <span>Hired Date</span>
+                                <span className="text-white font-medium">{hireDate}</span>
+                              </div>
+                              <div className="flex items-center justify-between text-slate-400">
+                                <span>Confidential Payroll</span>
+                                {canViewSalary ? (
+                                  <span className="text-white font-extrabold font-mono text-xs">{salaryDisplay}</span>
+                                ) : (
+                                  <span className="text-[9px] text-slate-500 italic bg-[#1c2325]/40 border border-outline-variant/20 px-2 py-0.5 rounded flex items-center gap-1 font-sans">
+                                    <Lock size={10} className="inline" /> Masked (Admin)
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Bottom Row Actions - Visible only to Admins! */}
+                          {canManage && (
+                            <div className="flex justify-end gap-2 border-t border-outline-variant/10 pt-3 relative z-10">
+                              <button 
+                                onClick={() => {
+                                  setEditingEmployee(item);
+                                  setEmployeeForm({
+                                    firstName: item.first_name,
+                                    lastName: item.last_name || '',
+                                    email: item.email,
+                                    phone: item.phone || '',
+                                    password: '', // Kept empty on edit unless reset
+                                    role: item.role || 'employee',
+                                    department: item.department || 'Operations',
+                                    salary: item.salary || '',
+                                    isActive: item.is_active,
+                                    hireDate: item.hire_date ? item.hire_date.split('T')[0] : new Date().toISOString().split('T')[0],
+                                    profileImage: item.profile_image || ''
+                                  });
+                                  setEmployeeError('');
+                                  setIsEmployeeModalOpen(true);
+                                }}
+                                title="Edit Profile"
+                                className="p-2 bg-[#1f2833]/30 border border-[#2b3a4a]/30 hover:bg-[#1f2833]/55 text-slate-300 rounded-lg transition-colors cursor-pointer flex items-center justify-center"
+                              >
+                                <span className="material-symbols-outlined text-[16px]">edit</span>
+                              </button>
+                              <button 
+                                onClick={() => {
+                                  setEmployeeToDelete(item);
+                                  setIsEmployeeDeleteModalOpen(true);
+                                }}
+                                title="Purge Profile"
+                                className="p-2 bg-rose-500/10 border border-rose-500/20 hover:bg-rose-500/20 text-rose-400 rounded-lg transition-colors cursor-pointer flex items-center justify-center"
+                              >
+                                <span className="material-symbols-outlined text-[16px]">delete</span>
+                              </button>
+                            </div>
+                          )}
+
+                        </div>
+                      );
+                    })}
+                </div>
+              )}
+            </>
+          )}
+
+          {currentTab === 'tasks' && (
+            /* ========================================================================= */
+            /* 16. COLLABORATIVE TASK BOARD MODULE                                      */
+            /* ========================================================================= */
+            <>
+              {/* Header & Actions */}
+              <div className="flex flex-col md:flex-row md:items-end justify-between mb-8 gap-4 mt-2">
+                <div>
+                  <h2 className="font-headline-lg text-white text-3xl font-extrabold tracking-tight">Collaborative Task Board</h2>
+                  <p className="text-sm text-on-surface-variant mt-1 leading-relaxed">
+                    Delegate assignments, track progress states, specify priority tiers, and coordinate team operations in real-time.
+                  </p>
+                </div>
+                {(user?.role === 'admin' || user?.role === 'manager') && (
+                  <div className="flex gap-3">
+                    <button 
+                      onClick={() => {
+                        setEditingTask(null);
+                        setTaskForm({
+                          title: '',
+                          description: '',
+                          status: 'todo',
+                          priority: 'medium',
+                          dueDate: new Date().toISOString().split('T')[0],
+                          assignedTo: ''
+                        });
+                        setTaskError('');
+                        setIsTaskModalOpen(true);
+                      }}
+                      className="flex items-center gap-2 bg-primary text-on-primary px-5 py-2.5 rounded-lg text-xs font-bold shadow-lg shadow-primary/20 hover:opacity-90 active:scale-95 transition-all cursor-pointer"
+                    >
+                      <Plus size={16} />
+                      Create New Task
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {/* Filtering search bar */}
+              <div className="mb-6 max-w-md">
+                <div className="relative">
+                  <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-outline text-slate-500">search</span>
+                  <input 
+                    className="w-full bg-[#1c2325]/50 border border-outline-variant/30 rounded-lg pl-10 pr-4 py-2.5 text-xs text-white focus:border-primary outline-none transition-all placeholder-slate-600" 
+                    placeholder="Search tasks by title, description, department, or assignee..." 
+                    type="text"
+                    value={taskSearch}
+                    onChange={(e) => setTaskSearch(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              {/* Kanban Lanes */}
+              {tasksLoading ? (
+                <div className="flex flex-col items-center justify-center py-20">
+                  <Loader2 className="animate-spin text-primary w-10 h-10 mb-4" />
+                  <p className="text-xs text-slate-400 font-semibold tracking-wide">Loading tasks...</p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+                  
+                  {/* Lane: To Do */}
+                  <div className="glass-card rounded-2xl p-5 border border-outline-variant/10 bg-[#161f22]/30">
+                    <div className="flex justify-between items-center mb-4 pb-2 border-b border-[#2b3a4a]/10">
+                      <h3 className="text-sm font-bold text-[#f4c2c2] flex items-center gap-2">
+                        <span className="w-2.5 h-2.5 rounded-full bg-[#cc0000]"></span>
+                        To Do
+                      </h3>
+                      <span className="px-2 py-0.5 bg-slate-800 text-[10px] font-bold text-slate-400 rounded-full">
+                        {tasks.filter(t => t.status === 'todo').length}
+                      </span>
+                    </div>
+                    
+                    <div className="space-y-4">
+                      {tasks
+                        .filter(t => t.status === 'todo')
+                        .filter(t => {
+                          const query = taskSearch.toLowerCase();
+                          const title = (t.title || '').toLowerCase();
+                          const desc = (t.description || '').toLowerCase();
+                          const dept = (t.assignee_department || '').toLowerCase();
+                          const assigneeName = `${t.assignee_first_name || ''} ${t.assignee_last_name || ''}`.toLowerCase();
+                          return title.includes(query) || desc.includes(query) || dept.includes(query) || assigneeName.includes(query);
+                        })
+                        .map(task => renderTaskCard(task))}
+                      {tasks.filter(t => t.status === 'todo').length === 0 && (
+                        <p className="text-[11px] text-center text-slate-500 py-6 italic">No tasks in To Do lane.</p>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Lane: In Progress */}
+                  <div className="glass-card rounded-2xl p-5 border border-outline-variant/10 bg-[#161f22]/30">
+                    <div className="flex justify-between items-center mb-4 pb-2 border-b border-[#2b3a4a]/10">
+                      <h3 className="text-sm font-bold text-[#ffe599] flex items-center gap-2">
+                        <span className="w-2.5 h-2.5 rounded-full bg-[#f1c232]"></span>
+                        In Progress
+                      </h3>
+                      <span className="px-2 py-0.5 bg-slate-800 text-[10px] font-bold text-slate-400 rounded-full">
+                        {tasks.filter(t => t.status === 'in_progress').length}
+                      </span>
+                    </div>
+
+                    <div className="space-y-4">
+                      {tasks
+                        .filter(t => t.status === 'in_progress')
+                        .filter(t => {
+                          const query = taskSearch.toLowerCase();
+                          const title = (t.title || '').toLowerCase();
+                          const desc = (t.description || '').toLowerCase();
+                          const dept = (t.assignee_department || '').toLowerCase();
+                          const assigneeName = `${t.assignee_first_name || ''} ${t.assignee_last_name || ''}`.toLowerCase();
+                          return title.includes(query) || desc.includes(query) || dept.includes(query) || assigneeName.includes(query);
+                        })
+                        .map(task => renderTaskCard(task))}
+                      {tasks.filter(t => t.status === 'in_progress').length === 0 && (
+                        <p className="text-[11px] text-center text-slate-500 py-6 italic">No tasks in Progress lane.</p>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Lane: Completed */}
+                  <div className="glass-card rounded-2xl p-5 border border-outline-variant/10 bg-[#161f22]/30">
+                    <div className="flex justify-between items-center mb-4 pb-2 border-b border-[#2b3a4a]/10">
+                      <h3 className="text-sm font-bold text-[#b6d7a8] flex items-center gap-2">
+                        <span className="w-2.5 h-2.5 rounded-full bg-[#38761d]"></span>
+                        Completed
+                      </h3>
+                      <span className="px-2 py-0.5 bg-slate-800 text-[10px] font-bold text-slate-400 rounded-full">
+                        {tasks.filter(t => t.status === 'completed').length}
+                      </span>
+                    </div>
+
+                    <div className="space-y-4">
+                      {tasks
+                        .filter(t => t.status === 'completed')
+                        .filter(t => {
+                          const query = taskSearch.toLowerCase();
+                          const title = (t.title || '').toLowerCase();
+                          const desc = (t.description || '').toLowerCase();
+                          const dept = (t.assignee_department || '').toLowerCase();
+                          const assigneeName = `${t.assignee_first_name || ''} ${t.assignee_last_name || ''}`.toLowerCase();
+                          return title.includes(query) || desc.includes(query) || dept.includes(query) || assigneeName.includes(query);
+                        })
+                        .map(task => renderTaskCard(task))}
+                      {tasks.filter(t => t.status === 'completed').length === 0 && (
+                        <p className="text-[11px] text-center text-slate-500 py-6 italic">No completed tasks.</p>
+                      )}
+                    </div>
+                  </div>
+
+                </div>
+              )}
+            </>
+          )}
+
           {/* Fallback Views for uncompleted tabs to preserve visual excellence */}
-          {['employees', 'tasks', 'reports'].includes(currentTab) && (
+          {['reports'].includes(currentTab) && (
             <div className="max-w-4xl mx-auto py-16 text-center">
               <div className="inline-flex p-4 bg-primary/10 text-primary border border-primary/20 rounded-full mb-4">
                 <Info size={36} />
@@ -3871,14 +4596,14 @@ export default function Dashboard() {
           </div>
         )}
 
-        {/* 4. Modal: Add Task */}
+        {/* 4. Modal: Add / Edit Task */}
         {isTaskModalOpen && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-sm">
-            <div className="w-full max-w-md glass-card p-6 rounded-2xl shadow-2xl border border-outline-variant select-none animate-fade-in">
+            <div className="w-full max-w-lg glass-card p-6 rounded-2xl shadow-2xl border border-outline-variant select-none animate-fade-in max-h-[90vh] overflow-y-auto">
               <div className="flex justify-between items-center mb-5 pb-2 border-b border-[#464554]/30">
                 <h3 className="text-base font-bold text-white flex items-center gap-1.5">
                   <span className="material-symbols-outlined text-[#4edea3] text-lg">assignment</span>
-                  Add Corporate Task
+                  {editingTask ? 'Edit Task Assignment' : 'Create Task Assignment'}
                 </h3>
                 <button 
                   onClick={() => setIsTaskModalOpen(false)} 
@@ -3887,6 +4612,13 @@ export default function Dashboard() {
                   <X size={16} />
                 </button>
               </div>
+
+              {taskError && (
+                <div className="mb-4 p-3 bg-error/15 border border-error/20 text-error text-[11px] rounded-xl flex gap-2 items-center text-left">
+                  <AlertCircle size={14} className="flex-shrink-0" />
+                  <span>{taskError}</span>
+                </div>
+              )}
 
               <form onSubmit={handleTaskSubmit} className="space-y-4 text-left">
                 <div className="space-y-1.5">
@@ -3901,6 +4633,16 @@ export default function Dashboard() {
                   />
                 </div>
 
+                <div className="space-y-1.5">
+                  <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider block">Description</label>
+                  <textarea 
+                    placeholder="Provide details about task objectives..." 
+                    value={taskForm.description || ''}
+                    onChange={(e) => setTaskForm({ ...taskForm, description: e.target.value })}
+                    className="w-full bg-[#101415] border border-[#464554]/45 rounded-lg px-4 py-2.5 text-xs text-white focus:border-[#4edea3] outline-none transition-all placeholder:text-slate-600 h-20 resize-none"
+                  />
+                </div>
+
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-1.5">
                     <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider block">Priority Level</label>
@@ -3909,34 +4651,112 @@ export default function Dashboard() {
                       onChange={(e) => setTaskForm({ ...taskForm, priority: e.target.value })}
                       className="w-full bg-[#101415] border border-[#464554]/45 rounded-lg px-4 py-2.5 text-xs text-white focus:border-[#4edea3] outline-none transition-all cursor-pointer"
                     >
-                      <option value="High Priority">High Priority</option>
-                      <option value="Medium">Medium</option>
-                      <option value="Low">Low</option>
+                      <option value="low">Low</option>
+                      <option value="medium">Medium</option>
+                      <option value="high">High</option>
                     </select>
                   </div>
 
                   <div className="space-y-1.5">
-                    <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider block">Progress Percent (%)</label>
+                    <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider block">Status</label>
+                    <select 
+                      value={taskForm.status}
+                      onChange={(e) => setTaskForm({ ...taskForm, status: e.target.value })}
+                      className="w-full bg-[#101415] border border-[#464554]/45 rounded-lg px-4 py-2.5 text-xs text-white focus:border-[#4edea3] outline-none transition-all cursor-pointer"
+                    >
+                      <option value="todo">To Do</option>
+                      <option value="in_progress">In Progress</option>
+                      <option value="completed">Completed</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider block">Due Date</label>
                     <input 
-                      type="number" 
-                      placeholder="e.g. 75" 
-                      value={taskForm.percent}
-                      onChange={(e) => setTaskForm({ ...taskForm, percent: e.target.value })}
-                      className="w-full bg-[#101415] border border-[#464554]/45 rounded-lg px-4 py-2.5 text-xs text-white focus:border-[#4edea3] outline-none transition-all placeholder:text-slate-600 font-mono"
-                      required
+                      type="date"
+                      value={taskForm.dueDate}
+                      onChange={(e) => setTaskForm({ ...taskForm, dueDate: e.target.value })}
+                      className="w-full bg-[#101415] border border-[#464554]/45 rounded-lg px-4 py-2.5 text-xs text-white focus:border-[#4edea3] outline-none transition-all cursor-pointer"
                     />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider block">Assign To Staff</label>
+                    <select 
+                      value={taskForm.assignedTo}
+                      onChange={(e) => setTaskForm({ ...taskForm, assignedTo: e.target.value })}
+                      className="w-full bg-[#101415] border border-[#464554]/45 rounded-lg px-4 py-2.5 text-xs text-white focus:border-[#4edea3] outline-none transition-all cursor-pointer"
+                    >
+                      <option value="">Unassigned</option>
+                      {employees.map((emp) => (
+                        <option key={emp.id} value={emp.id}>
+                          {emp.first_name} {emp.last_name || ''} ({emp.department || 'Operations'})
+                        </option>
+                      ))}
+                    </select>
                   </div>
                 </div>
 
                 <div className="pt-2">
                   <button 
                     type="submit"
-                    className="w-full py-3 bg-[#4edea3] text-[#002113] font-bold text-xs rounded-xl hover:opacity-90 active:scale-95 transition-all shadow-lg shadow-[#4edea3]/20 flex items-center justify-center gap-1 cursor-pointer"
+                    disabled={submittingTask}
+                    className="w-full py-3 bg-[#4edea3] text-[#002113] font-bold text-xs rounded-xl hover:opacity-90 active:scale-95 transition-all shadow-lg shadow-[#4edea3]/20 flex items-center justify-center gap-1 cursor-pointer uppercase tracking-wider font-sans"
                   >
-                    <Plus size={14} /> Add Task Record
+                    {submittingTask ? (
+                      <>
+                        <Loader2 className="animate-spin" size={14} />
+                        Saving Task...
+                      </>
+                    ) : (
+                      <>
+                        <Plus size={14} /> {editingTask ? 'Save Task Updates' : 'Add Task Record'}
+                      </>
+                    )}
                   </button>
                 </div>
               </form>
+            </div>
+          </div>
+        )}
+
+        {/* Modal: Delete Task Confirmation */}
+        {isTaskDeleteModalOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm">
+            <div className="w-full max-w-sm glass-card p-6 rounded-2xl shadow-2xl border border-outline-variant select-none text-center animate-fade-in">
+              <div className="inline-flex p-3 bg-rose-500/10 text-rose-400 border border-rose-500/20 rounded-full mb-4">
+                <span className="material-symbols-outlined text-[28px]">delete_forever</span>
+              </div>
+              <h4 className="text-sm font-bold text-white mb-2">Delete Task Assignment?</h4>
+              <p className="text-[11px] text-slate-400 leading-relaxed mb-6">
+                Are you sure you want to permanently delete task <strong className="text-white">"{taskToDelete?.title}"</strong>? This operation is irreversible.
+              </p>
+              
+              <div className="flex gap-3">
+                <button 
+                  onClick={() => setIsTaskDeleteModalOpen(false)}
+                  disabled={deletingTask}
+                  className="flex-1 py-2 bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-300 rounded-lg transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button 
+                  onClick={handleTaskDelete}
+                  disabled={deletingTask}
+                  className="flex-1 py-2 bg-rose-600 hover:bg-rose-500 text-xs font-bold text-white rounded-lg shadow-lg shadow-rose-600/20 transition-colors cursor-pointer flex items-center justify-center gap-1"
+                >
+                  {deletingTask ? (
+                    <>
+                      <Loader2 className="animate-spin" size={12} />
+                      Deleting...
+                    </>
+                  ) : (
+                    'Delete Task'
+                  )}
+                </button>
+              </div>
             </div>
           </div>
         )}
@@ -4506,6 +5326,251 @@ export default function Dashboard() {
           </div>
         )}
 
+        {/* 9b. Modal: Add / Edit Employee */}
+        {isEmployeeModalOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md animate-fade-in overflow-y-auto">
+            <div className="w-full max-w-lg glass-card p-6 rounded-2xl shadow-2xl border border-outline-variant my-8 select-none">
+              <div className="flex justify-between items-center mb-5 pb-2 border-b border-[#2b3a4a]/20">
+                <h3 className="text-base font-bold text-white flex items-center gap-2">
+                  <span className="material-symbols-outlined text-primary text-md">badge</span>
+                  {editingEmployee ? 'Edit Employee Details' : 'Register New Employee'}
+                </h3>
+                <button 
+                  onClick={() => setIsEmployeeModalOpen(false)} 
+                  className="p-1 hover:bg-slate-800 text-slate-400 hover:text-white rounded-lg transition-colors cursor-pointer"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+
+              <form onSubmit={handleEmployeeSubmit} className="space-y-4 text-left">
+                {employeeError && (
+                  <div className="p-3 bg-rose-500/10 border border-rose-500/20 text-rose-400 text-xs rounded-xl flex items-center gap-2">
+                    <span className="material-symbols-outlined text-rose-400 text-sm">error</span>
+                    {employeeError}
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider block">First Name</label>
+                    <input 
+                      type="text" 
+                      placeholder="e.g. Rahul" 
+                      value={employeeForm.firstName}
+                      onChange={(e) => setEmployeeForm({ ...employeeForm, firstName: e.target.value })}
+                      className="w-full bg-[#1c2325]/50 border border-outline-variant/30 rounded-xl px-4 py-2.5 text-xs text-white focus:border-primary outline-none transition-all placeholder-slate-650"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider block">Last Name</label>
+                    <input 
+                      type="text" 
+                      placeholder="e.g. Verma" 
+                      value={employeeForm.lastName}
+                      onChange={(e) => setEmployeeForm({ ...employeeForm, lastName: e.target.value })}
+                      className="w-full bg-[#1c2325]/50 border border-outline-variant/30 rounded-xl px-4 py-2.5 text-xs text-white focus:border-primary outline-none transition-all placeholder-slate-650"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider block">Email Address</label>
+                    <input 
+                      type="email" 
+                      placeholder="e.g. rahul@norvan.com" 
+                      disabled={!!editingEmployee}
+                      value={employeeForm.email}
+                      onChange={(e) => setEmployeeForm({ ...employeeForm, email: e.target.value })}
+                      className="w-full bg-[#1c2325]/50 border border-outline-variant/30 rounded-xl px-4 py-2.5 text-xs text-white focus:border-primary outline-none transition-all placeholder-slate-650 disabled:opacity-50"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider block">Phone Number</label>
+                    <input 
+                      type="text" 
+                      placeholder="e.g. 9876543202" 
+                      value={employeeForm.phone}
+                      onChange={(e) => setEmployeeForm({ ...employeeForm, phone: e.target.value })}
+                      className="w-full bg-[#1c2325]/50 border border-outline-variant/30 rounded-xl px-4 py-2.5 text-xs text-white focus:border-primary outline-none transition-all placeholder-slate-650"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider block">
+                      {editingEmployee ? 'Password (Leave blank to keep same)' : 'Secure Password'}
+                    </label>
+                    <input 
+                      type="password" 
+                      placeholder={editingEmployee ? 'Unchanged' : 'At least 6 characters'}
+                      value={employeeForm.password}
+                      onChange={(e) => setEmployeeForm({ ...employeeForm, password: e.target.value })}
+                      className="w-full bg-[#1c2325]/50 border border-outline-variant/30 rounded-xl px-4 py-2.5 text-xs text-white focus:border-primary outline-none transition-all placeholder-slate-650"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider block">System Access Role</label>
+                    <select 
+                      value={employeeForm.role}
+                      onChange={(e) => setEmployeeForm({ ...employeeForm, role: e.target.value })}
+                      className="w-full bg-[#1c2325]/50 border border-outline-variant/30 rounded-xl px-4 py-2.5 text-xs text-white focus:border-primary outline-none transition-all"
+                    >
+                      <option value="employee" className="bg-slate-900">Standard Employee (Masked Payroll)</option>
+                      <option value="manager" className="bg-slate-900">Manager (Read-only HR)</option>
+                      <option value="admin" className="bg-slate-900">System Administrator (Full access)</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider block">Department</label>
+                    <input 
+                      type="text" 
+                      placeholder="e.g. Engineering, Sales, HR" 
+                      value={employeeForm.department}
+                      onChange={(e) => setEmployeeForm({ ...employeeForm, department: e.target.value })}
+                      className="w-full bg-[#1c2325]/50 border border-outline-variant/30 rounded-xl px-4 py-2.5 text-xs text-white focus:border-primary outline-none transition-all placeholder-slate-650"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider block">Salary Outlay (₹ / Month)</label>
+                    <div className="relative">
+                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">₹</span>
+                      <input 
+                        type="number" 
+                        placeholder="e.g. 65000" 
+                        value={employeeForm.salary}
+                        onChange={(e) => setEmployeeForm({ ...employeeForm, salary: e.target.value })}
+                        className="w-full bg-[#1c2325]/50 border border-outline-variant/30 rounded-xl pl-8 pr-4 py-2.5 text-xs text-white focus:border-primary outline-none transition-all placeholder-slate-650"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider block">Official Hire Date</label>
+                    <input 
+                      type="date" 
+                      value={employeeForm.hireDate}
+                      onChange={(e) => setEmployeeForm({ ...employeeForm, hireDate: e.target.value })}
+                      className="w-full bg-[#1c2325]/50 border border-outline-variant/30 rounded-xl px-4 py-2.5 text-xs text-white focus:border-primary outline-none transition-all"
+                    />
+                  </div>
+                  <div className="space-y-1.5 flex flex-col justify-end pb-1 text-left">
+                    <div className="flex items-center gap-3">
+                      <input 
+                        type="checkbox" 
+                        id="isActive"
+                        checked={employeeForm.isActive}
+                        onChange={(e) => setEmployeeForm({ ...employeeForm, isActive: e.target.checked })}
+                        className="w-4 h-4 rounded border-outline-variant/30 bg-[#1c2325]/50 text-primary focus:ring-primary cursor-pointer"
+                      />
+                      <label htmlFor="isActive" className="text-xs text-white font-bold select-none cursor-pointer">
+                        Account Active Status
+                      </label>
+                    </div>
+                    <p className="text-[9px] text-slate-500 mt-1">Inactive employees are blocked from logging into the console.</p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3 pt-4">
+                  <button 
+                    type="button"
+                    disabled={submittingEmployee}
+                    onClick={() => setIsEmployeeModalOpen(false)}
+                    className="w-full py-2.5 bg-slate-900 border border-outline-variant/30 text-slate-350 font-bold text-xs rounded-xl hover:bg-slate-800 transition-all flex items-center justify-center cursor-pointer uppercase tracking-wider"
+                  >
+                    Cancel
+                  </button>
+                  <button 
+                    type="submit"
+                    disabled={submittingEmployee}
+                    className="w-full py-2.5 bg-primary text-on-primary font-bold text-xs rounded-xl hover:opacity-90 active:scale-95 transition-all shadow-lg shadow-primary/20 flex items-center justify-center gap-1.5 cursor-pointer uppercase tracking-wider"
+                  >
+                    {submittingEmployee ? (
+                      <>
+                        <Loader2 className="animate-spin" size={14} />
+                        Saving...
+                      </>
+                    ) : (
+                      <>
+                        <span className="material-symbols-outlined text-[16px]">save</span>
+                        Save Profile
+                      </>
+                    )}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+
+        {/* 9c. Modal: Delete Employee Confirmation */}
+        {isEmployeeDeleteModalOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md animate-fade-in">
+            <div className="w-full max-w-sm glass-card p-6 rounded-2xl shadow-2xl border border-outline-variant select-none">
+              <div className="flex justify-between items-center mb-4 pb-2 border-b border-[#2b3a4a]/20">
+                <h3 className="text-base font-bold text-white flex items-center gap-2">
+                  <span className="material-symbols-outlined text-error text-md">warning</span>
+                  Delete Employee Profile?
+                </h3>
+                <button 
+                  onClick={() => setIsEmployeeDeleteModalOpen(false)} 
+                  className="p-1 hover:bg-slate-800 text-slate-400 hover:text-white rounded-lg transition-colors cursor-pointer"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+
+              <div className="space-y-4 text-left">
+                <p className="text-xs text-slate-300 leading-relaxed">
+                  Are you absolutely sure you want to purge employee <span className="font-extrabold text-white">"{employeeToDelete?.first_name} {employeeToDelete?.last_name || ''}"</span>?
+                </p>
+
+                <div className="flex gap-2.5 p-3.5 bg-amber-500/10 border border-amber-500/20 text-amber-400 rounded-xl text-[11px] leading-relaxed">
+                  <Info size={16} className="flex-shrink-0 mt-0.5 text-amber-400" />
+                  <span>
+                    <strong>Caution:</strong> This will delete their staff account. Historical products or sales invoices they created remain intact with the creator fields gracefully reverting to a safe system placeholder.
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3 pt-2">
+                  <button 
+                    type="button"
+                    disabled={deletingEmployee}
+                    onClick={() => setIsEmployeeDeleteModalOpen(false)}
+                    className="w-full py-2.5 bg-slate-900 border border-outline-variant text-slate-300 font-bold text-xs rounded-xl hover:bg-slate-800 transition-all flex items-center justify-center cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button 
+                    onClick={handleEmployeeDelete}
+                    disabled={deletingEmployee}
+                    className="w-full py-2.5 bg-rose-500 text-white font-bold text-xs rounded-xl hover:opacity-90 active:scale-95 transition-all shadow-lg shadow-rose-500/20 flex items-center justify-center gap-1.5 cursor-pointer uppercase tracking-wider"
+                  >
+                    {deletingEmployee ? (
+                      <>
+                        <Loader2 className="animate-spin" size={14} />
+                        Deleting...
+                      </>
+                    ) : (
+                      <>
+                        <span className="material-symbols-outlined text-[16px]">delete_forever</span>
+                        Confirm Purge
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+        
         {/* 9. Modal: Delete Customer Confirmation */}
         {isCustomerDeleteModalOpen && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md animate-fade-in">
