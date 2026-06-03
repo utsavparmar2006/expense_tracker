@@ -11,6 +11,7 @@ import expenseRoutes from './routes/expenseRoutes.js';
 import incomeRoutes from './routes/incomeRoutes.js';
 import employeeRoutes from './routes/employeeRoutes.js';
 import taskRoutes from './routes/taskRoutes.js';
+import reportRoutes from './routes/reportRoutes.js';
 import errorHandler from './middleware/errorHandler.js';
 import { config } from './config/env.js';
 
@@ -55,6 +56,7 @@ app.use('/api/expenses', expenseRoutes);
 app.use('/api/income', incomeRoutes);
 app.use('/api/employees', employeeRoutes);
 app.use('/api/tasks', taskRoutes);
+app.use('/api/reports', reportRoutes);
 
 // 5. Centralized Error Handling Middleware (must be registered last)
 app.use(errorHandler);

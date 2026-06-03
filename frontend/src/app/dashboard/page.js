@@ -116,6 +116,10 @@ export default function Dashboard() {
   const [taskToDelete, setTaskToDelete] = useState(null);
   const [deletingTask, setDeletingTask] = useState(false);
 
+  const [reportsData, setReportsData] = useState(null);
+  const [reportsLoading, setReportsLoading] = useState(false);
+  const [reportsError, setReportsError] = useState('');
+
   const [products, setProducts] = useState([]);
   const [productsLoading, setProductsLoading] = useState(false);
   const [productSearch, setProductSearch] = useState('');
@@ -493,6 +497,24 @@ export default function Dashboard() {
     }
   };
 
+  const fetchReports = async () => {
+    if (user?.role !== 'admin' && user?.role !== 'manager') return;
+    if (!accessToken) return;
+    setReportsLoading(true);
+    setReportsError('');
+    try {
+      const res = await authService.reportService.getSummary(accessToken);
+      if (res && res.data) {
+        setReportsData(res.data);
+      }
+    } catch (err) {
+      console.error('Failed to fetch reports summary:', err);
+      setReportsError(err.message || 'Failed to retrieve reports data.');
+    } finally {
+      setReportsLoading(false);
+    }
+  };
+
   useEffect(() => {
     if (accessToken) {
       fetchCategories();
@@ -504,6 +526,7 @@ export default function Dashboard() {
       fetchIncomes();
       fetchEmployees();
       fetchTasks();
+      fetchReports();
     }
   }, [accessToken]);
 
@@ -529,6 +552,8 @@ export default function Dashboard() {
     } else if (currentTab === 'tasks') {
       fetchTasks();
       fetchEmployees();
+    } else if (currentTab === 'reports') {
+      fetchReports();
     } else if (currentTab === 'dashboard') {
       fetchProducts();
       fetchOrders();
@@ -536,6 +561,7 @@ export default function Dashboard() {
       fetchIncomes();
       fetchEmployees();
       fetchTasks();
+      fetchReports();
     }
   }, [currentTab]);
 
@@ -1406,7 +1432,7 @@ export default function Dashboard() {
       <div className="min-h-screen bg-[#101415] text-[#e0e3e5] overflow-x-hidden font-sans antialiased">
         
         {/* Dynamic Interactive Sidebar */}
-        <aside className="fixed left-0 top-0 h-full w-64 z-40 flex flex-col bg-surface-container border-r border-outline-variant">
+        <aside className="fixed left-0 top-0 h-full w-64 z-40 flex flex-col bg-surface-container border-r border-outline-variant print:hidden">
           <div className="px-6 py-8">
             <h1 className="font-headline-md text-headline-md font-bold text-on-surface">Norvan ERP</h1>
             <p className="font-body-sm text-[11px] text-on-surface-variant opacity-70 tracking-wide uppercase mt-1">Enterprise Console</p>
@@ -1527,7 +1553,7 @@ export default function Dashboard() {
         </aside>
 
         {/* Dynamic Top Navigation Bar */}
-        <header className="fixed top-0 right-0 left-64 z-30 flex justify-between items-center px-6 h-16 bg-surface/80 backdrop-blur-md border-b border-outline-variant shadow-sm">
+        <header className="fixed top-0 right-0 left-64 z-30 flex justify-between items-center px-6 h-16 bg-surface/80 backdrop-blur-md border-b border-outline-variant shadow-sm print:hidden">
           <div className="flex items-center flex-1 max-w-xl">
             <div className="relative w-full">
               <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-outline">search</span>
@@ -1582,7 +1608,7 @@ export default function Dashboard() {
         </header>
 
         {/* Dynamic Main Workspace Router */}
-        <main className="ml-64 pt-16 p-6 min-h-screen">
+        <main className="ml-64 pt-16 p-6 min-h-screen print:ml-0 print:pt-0 print:p-0">
           
           {currentTab === 'dashboard' && (
             /* ========================================================================= */
@@ -3747,26 +3773,385 @@ export default function Dashboard() {
             </>
           )}
 
-          {/* Fallback Views for uncompleted tabs to preserve visual excellence */}
-          {['reports'].includes(currentTab) && (
-            <div className="max-w-4xl mx-auto py-16 text-center">
-              <div className="inline-flex p-4 bg-primary/10 text-primary border border-primary/20 rounded-full mb-4">
-                <Info size={36} />
+          {currentTab === 'reports' && (user?.role !== 'admin' && user?.role !== 'manager') && (
+            <div className="max-w-4xl mx-auto py-16 text-center animate-fade-in print:hidden">
+              <div className="inline-flex p-4 bg-rose-500/10 text-rose-400 border border-rose-500/20 rounded-full mb-4">
+                <Lock size={36} />
               </div>
-              <h3 className="text-xl font-extrabold text-white capitalize">{currentTab} Ledger Section</h3>
+              <h3 className="text-xl font-extrabold text-white">Access Forbidden</h3>
               <p className="text-xs text-on-surface-variant max-w-md mx-auto mt-2 leading-relaxed">
-                This is a secure boilerplate view of the {currentTab} ledger. In our next iteration, we will map standard PostgreSQL endpoints to fetch this data dynamically.
+                Executive business intelligence reports, profit margins, and corporate payroll statements are restricted to administrators and managers only.
               </p>
-              
-              <div className="mt-8 flex justify-center gap-4">
+              <div className="mt-8">
                 <button 
                   onClick={() => setCurrentTab('dashboard')}
-                  className="px-5 py-2.5 bg-primary text-on-primary text-xs font-bold rounded-lg shadow cursor-pointer hover:opacity-90 active:scale-95"
+                  className="px-5 py-2.5 bg-primary text-on-primary text-xs font-bold rounded-lg shadow cursor-pointer hover:opacity-90 active:scale-95 transition-all"
                 >
-                  Return to System Overview
+                  Return to Dashboard
                 </button>
               </div>
             </div>
+          )}
+
+          {currentTab === 'reports' && (user?.role === 'admin' || user?.role === 'manager') && (
+            /* ========================================================================= */
+            /* 17. EXECUTIVE REPORTS & BUSINESS INTELLIGENCE ANALYTICS MODULE           */
+            /* ========================================================================= */
+            <>
+              {/* Header & Print Actions */}
+              <div className="flex flex-col md:flex-row md:items-end justify-between mb-8 gap-4 mt-2 print:hidden">
+                <div>
+                  <h2 className="font-headline-lg text-white text-3xl font-extrabold tracking-tight">Executive Analytics Command Center</h2>
+                  <p className="text-sm text-on-surface-variant mt-1 leading-relaxed">
+                    Aggregate real-time financial inflow/outflow balance sheets, inventory levels, customer CRM rankings, and employee payroll audits.
+                  </p>
+                </div>
+                <div className="flex gap-3">
+                  <button 
+                    onClick={() => window.print()}
+                    disabled={reportsLoading || !reportsData}
+                    className="flex items-center gap-2 bg-primary text-on-primary px-5 py-2.5 rounded-lg text-xs font-bold shadow-lg shadow-primary/20 hover:opacity-90 active:scale-95 transition-all cursor-pointer disabled:opacity-50"
+                  >
+                    <span className="material-symbols-outlined text-[16px]">print</span>
+                    Print Summary Report
+                  </button>
+                </div>
+              </div>
+
+              {reportsLoading ? (
+                <div className="flex flex-col items-center justify-center py-20">
+                  <Loader2 className="animate-spin text-primary w-10 h-10 mb-4" />
+                  <p className="text-xs text-slate-400 font-semibold tracking-wide">Compiling business intelligence analytics...</p>
+                </div>
+              ) : reportsError ? (
+                <div className="mb-4 p-4 bg-error/15 border border-error/20 text-error text-[11px] rounded-xl flex gap-2 items-center text-left max-w-lg mx-auto">
+                  <AlertCircle size={16} className="flex-shrink-0" />
+                  <span>{reportsError}</span>
+                </div>
+              ) : !reportsData ? (
+                <div className="text-center py-20 text-slate-500 italic">No reports data compiled.</div>
+              ) : (
+                <div className="space-y-8">
+                  {/* Financial Overview Cards */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+                    
+                    {/* Revenue Card */}
+                    <div className="glass-card rounded-2xl p-5 border border-outline-variant/15 relative overflow-hidden bg-gradient-to-br from-[#161f22]/30 to-[#101415]/10">
+                      <div className="flex justify-between items-start">
+                        <div>
+                          <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Total Revenue (Inflow)</p>
+                          <h3 className="text-2xl font-extrabold text-emerald-400 mt-2 font-mono">
+                            ₹{reportsData.financials.totalIncome?.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          </h3>
+                        </div>
+                        <div className="p-2.5 bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 rounded-xl">
+                          <TrendingUp size={20} />
+                        </div>
+                      </div>
+                      <div className="text-[10px] text-slate-500 mt-4">
+                        Aggregated cash sales, client retainers, and orders.
+                      </div>
+                    </div>
+
+                    {/* Expense Card */}
+                    <div className="glass-card rounded-2xl p-5 border border-outline-variant/15 relative overflow-hidden bg-gradient-to-br from-[#161f22]/30 to-[#101415]/10">
+                      <div className="flex justify-between items-start">
+                        <div>
+                          <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Total Expenses (Outflow)</p>
+                          <h3 className="text-2xl font-extrabold text-rose-400 mt-2 font-mono">
+                            ₹{reportsData.financials.totalExpense?.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          </h3>
+                        </div>
+                        <div className="p-2.5 bg-rose-500/10 text-rose-400 border border-rose-500/20 rounded-xl">
+                          <TrendingDown size={20} />
+                        </div>
+                      </div>
+                      <div className="text-[10px] text-slate-500 mt-4">
+                        Approved operational outlays, utilities, and vendor costs.
+                      </div>
+                    </div>
+
+                    {/* Net Profit Card */}
+                    <div className="glass-card rounded-2xl p-5 border border-outline-variant/15 relative overflow-hidden bg-gradient-to-br from-[#161f22]/30 to-[#101415]/10">
+                      <div className="flex justify-between items-start">
+                        <div>
+                          <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Net Profit Margin</p>
+                          <h3 className={`text-2xl font-extrabold mt-2 font-mono ${reportsData.financials.netProfit >= 0 ? 'text-[#4edea3]' : 'text-rose-400'}`}>
+                            ₹{reportsData.financials.netProfit?.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          </h3>
+                        </div>
+                        <div className={`p-2.5 border rounded-xl ${reportsData.financials.netProfit >= 0 ? 'bg-[#4edea3]/10 text-[#4edea3] border-[#4edea3]/20' : 'bg-rose-500/10 text-rose-400 border-rose-500/20'}`}>
+                          <DollarSign size={20} />
+                        </div>
+                      </div>
+                      <div className="text-[10px] text-slate-500 mt-4">
+                        Net capital changes after clearing approved expenses.
+                      </div>
+                    </div>
+
+                    {/* HR Payroll Card */}
+                    <div className="glass-card rounded-2xl p-5 border border-outline-variant/15 relative overflow-hidden bg-gradient-to-br from-[#161f22]/30 to-[#101415]/10">
+                      <div className="flex justify-between items-start">
+                        <div>
+                          <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Monthly Staff Payroll</p>
+                          <h3 className="text-2xl font-extrabold text-[#76a5af] mt-2 font-mono">
+                            ₹{(reportsData.hr?.reduce((sum, item) => sum + (item.total_payroll || 0), 0) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          </h3>
+                        </div>
+                        <div className="p-2.5 bg-[#76a5af]/10 text-[#76a5af] border border-[#76a5af]/20 rounded-xl">
+                          <span className="material-symbols-outlined text-[20px]">badge</span>
+                        </div>
+                      </div>
+                      <div className="text-[10px] text-slate-500 mt-4">
+                        Aggregate monthly staff salary liability commitments.
+                      </div>
+                    </div>
+
+                  </div>
+
+                  {/* Monthly Ledger Series & Expense Allocations */}
+                  <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    
+                    {/* Monthly Ledger Series Table */}
+                    <div className="glass-card rounded-2xl p-6 border border-outline-variant/15 lg:col-span-2 space-y-4">
+                      <h4 className="text-sm font-bold text-white flex items-center gap-1.5">
+                        <span className="material-symbols-outlined text-primary text-lg">calendar_month</span>
+                        Monthly Ledger Aggregations
+                      </h4>
+                      
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-left border-collapse text-[11px]">
+                          <thead>
+                            <tr className="border-b border-[#2b3a4a]/20 text-slate-400 font-bold uppercase tracking-wider">
+                              <th className="py-2.5">Billing Month</th>
+                              <th className="py-2.5 text-right">Inflow (Revenue)</th>
+                              <th className="py-2.5 text-right">Outflow (Expense)</th>
+                              <th className="py-2.5 text-right">Filing Margin</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-[#2b3a4a]/10 font-medium">
+                            {(() => {
+                              const months = Array.from(new Set([
+                                ...reportsData.financials.monthlyIncomeSeries.map(s => s.month),
+                                ...reportsData.financials.monthlyExpenseSeries.map(s => s.month)
+                              ])).sort();
+                              
+                              if (months.length === 0) {
+                                return (
+                                  <tr>
+                                    <td colSpan="4" className="py-6 text-center text-slate-500 italic">No monthly ledger logs found.</td>
+                                  </tr>
+                                );
+                              }
+
+                              return months.map(m => {
+                                const inflow = reportsData.financials.monthlyIncomeSeries.find(s => s.month === m)?.amount || 0;
+                                const outflow = reportsData.financials.monthlyExpenseSeries.find(s => s.month === m)?.amount || 0;
+                                const margin = inflow - outflow;
+
+                                return (
+                                  <tr key={m} className="hover:bg-slate-800/10">
+                                    <td className="py-3 font-semibold text-slate-300">
+                                      {new Date(m + '-02').toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })}
+                                    </td>
+                                    <td className="py-3 text-right text-emerald-400 font-mono">₹{inflow.toLocaleString('en-IN')}</td>
+                                    <td className="py-3 text-right text-rose-400 font-mono">₹{outflow.toLocaleString('en-IN')}</td>
+                                    <td className={`py-3 text-right font-mono font-bold ${margin >= 0 ? 'text-[#4edea3]' : 'text-rose-400'}`}>
+                                      ₹{margin.toLocaleString('en-IN')}
+                                    </td>
+                                  </tr>
+                                );
+                              });
+                            })()}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+
+                    {/* Expense Allocations */}
+                    <div className="glass-card rounded-2xl p-6 border border-outline-variant/15 space-y-4">
+                      <h4 className="text-sm font-bold text-white flex items-center gap-1.5">
+                        <span className="material-symbols-outlined text-rose-400 text-lg">pie_chart</span>
+                        Outflow Category Shares
+                      </h4>
+                      
+                      <div className="space-y-5">
+                        {reportsData.expensesByCategory?.length === 0 ? (
+                          <p className="text-[11px] text-slate-500 italic text-center py-10">No approved expense categories registered.</p>
+                        ) : (
+                          reportsData.expensesByCategory?.map((cat) => {
+                            const pct = reportsData.financials.totalExpense > 0 
+                              ? Math.round((cat.amount / reportsData.financials.totalExpense) * 100) 
+                              : 0;
+                            return (
+                              <div key={cat.category} className="space-y-1.5">
+                                <div className="flex justify-between text-[11px] font-bold leading-none">
+                                  <span className="text-slate-300">{cat.category}</span>
+                                  <span className="text-white font-mono">₹{cat.amount?.toLocaleString('en-IN')} ({pct}%)</span>
+                                </div>
+                                <div className="w-full bg-[#101415]/80 rounded-full h-2 overflow-hidden border border-slate-800">
+                                  <div className="bg-primary h-full rounded-full transition-all" style={{ width: `${pct}%` }}></div>
+                                </div>
+                              </div>
+                            );
+                          })
+                        )}
+                      </div>
+                    </div>
+
+                  </div>
+
+                  {/* Operational Metrics Row */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                    
+                    {/* HR Headcount Summary */}
+                    <div className="glass-card rounded-2xl p-5 border border-outline-variant/15 space-y-3">
+                      <h5 className="text-xs font-bold text-white uppercase tracking-wider pb-2 border-b border-[#2b3a4a]/10 flex items-center gap-1.5">
+                        <span className="material-symbols-outlined text-[#76a5af] text-md">groups</span>
+                        Staffing Payroll
+                      </h5>
+                      <div className="space-y-2 text-[10px]">
+                        {reportsData.hr?.length === 0 ? (
+                          <p className="text-slate-500 italic text-center py-6">No active employees.</p>
+                        ) : (
+                          reportsData.hr?.map(item => (
+                            <div key={item.department} className="flex justify-between items-center py-1 border-b border-slate-800/20">
+                              <div>
+                                <span className="font-bold text-slate-300 block">{item.department}</span>
+                                <span className="text-slate-500 text-[9px]">{item.employee_count} staff member{item.employee_count > 1 ? 's' : ''}</span>
+                              </div>
+                              <span className="font-mono text-white font-semibold">₹{item.total_payroll?.toLocaleString('en-IN')}</span>
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Inventory Safety Alerts */}
+                    <div className="glass-card rounded-2xl p-5 border border-outline-variant/15 space-y-3">
+                      <h5 className="text-xs font-bold text-white uppercase tracking-wider pb-2 border-b border-[#2b3a4a]/10 flex items-center gap-1.5">
+                        <span className="material-symbols-outlined text-amber-400 text-md">inventory_2</span>
+                        Inventory Audit
+                      </h5>
+                      <div className="grid grid-cols-3 gap-2 text-center py-1">
+                        <div className="bg-slate-800/10 p-2 border border-slate-800/40 rounded-lg">
+                          <p className="text-slate-500 text-[8px] font-bold uppercase leading-none">Catalog</p>
+                          <p className="text-xs font-extrabold text-white mt-1 font-mono">{reportsData.inventory.stats.total_products || 0}</p>
+                        </div>
+                        <div className={`p-2 border rounded-lg ${reportsData.inventory.stats.low_stock > 0 ? 'bg-amber-500/15 border-amber-500/20 text-amber-400' : 'bg-slate-800/10 border-slate-800/40 text-slate-500'}`}>
+                          <p className="text-[8px] font-bold uppercase leading-none">Low Stock</p>
+                          <p className="text-xs font-extrabold mt-1 font-mono">{reportsData.inventory.stats.low_stock || 0}</p>
+                        </div>
+                        <div className={`p-2 border rounded-lg ${reportsData.inventory.stats.out_of_stock > 0 ? 'bg-rose-500/15 border-rose-500/20 text-rose-400' : 'bg-slate-800/10 border-slate-800/40 text-slate-500'}`}>
+                          <p className="text-[8px] font-bold uppercase leading-none">Out Stock</p>
+                          <p className="text-xs font-extrabold mt-1 font-mono">{reportsData.inventory.stats.out_of_stock || 0}</p>
+                        </div>
+                      </div>
+
+                      {/* Low Stock Items List snippet */}
+                      <div className="pt-2">
+                        <p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1.5">Product Demand Rankings</p>
+                        <div className="space-y-1 text-[9px]">
+                          {reportsData.inventory.topProducts?.slice(0, 3).map((p, idx) => (
+                            <div key={idx} className="flex justify-between items-center text-slate-300">
+                              <span className="truncate max-w-[110px] font-semibold">{p.name}</span>
+                              <span className="text-slate-500 font-mono">{p.units_sold} sold (₹{Math.round(p.revenue)})</span>
+                            </div>
+                          ))}
+                          {reportsData.inventory.topProducts?.length === 0 && (
+                            <p className="text-slate-500 italic py-2 text-center">No sales logged.</p>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Customer CRM Leaderboard */}
+                    <div className="glass-card rounded-2xl p-5 border border-outline-variant/15 space-y-3">
+                      <h5 className="text-xs font-bold text-white uppercase tracking-wider pb-2 border-b border-[#2b3a4a]/10 flex items-center gap-1.5">
+                        <span className="material-symbols-outlined text-[#ffd966] text-md">workspace_premium</span>
+                        Top VIP Clients
+                      </h5>
+                      <div className="space-y-2 text-[10px]">
+                        {reportsData.customers?.length === 0 ? (
+                          <p className="text-slate-500 italic text-center py-6">No purchases logged.</p>
+                        ) : (
+                          reportsData.customers?.map(c => (
+                            <div key={c.id} className="flex justify-between items-center py-0.5">
+                              <div>
+                                <span className="font-bold text-slate-300 block truncate max-w-[110px]">{c.first_name} {c.last_name || ''}</span>
+                                <span className="text-slate-500 text-[8px] font-semibold">{c.order_count} purchase{c.order_count > 1 ? 's' : ''}</span>
+                              </div>
+                              <span className="font-mono text-emerald-400 font-bold">₹{Math.round(c.total_spend)?.toLocaleString('en-IN')}</span>
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Task Board Ratio */}
+                    <div className="glass-card rounded-2xl p-5 border border-outline-variant/15 space-y-3">
+                      <h5 className="text-xs font-bold text-white uppercase tracking-wider pb-2 border-b border-[#2b3a4a]/10 flex items-center gap-1.5">
+                        <span className="material-symbols-outlined text-[#4edea3] text-md">assignment_turned_in</span>
+                        Task Board Ratios
+                      </h5>
+                      <div className="space-y-3 pt-1">
+                        {(() => {
+                          const todo = reportsData.tasks?.find(t => t.status === 'todo')?.count || 0;
+                          const inProgress = reportsData.tasks?.find(t => t.status === 'in_progress')?.count || 0;
+                          const completed = reportsData.tasks?.find(t => t.status === 'completed')?.count || 0;
+                          const totalTasks = todo + inProgress + completed;
+
+                          const todoPct = totalTasks > 0 ? Math.round((todo / totalTasks) * 100) : 0;
+                          const inProgressPct = totalTasks > 0 ? Math.round((inProgress / totalTasks) * 100) : 0;
+                          const completedPct = totalTasks > 0 ? Math.round((completed / totalTasks) * 100) : 0;
+
+                          return (
+                            <>
+                              <div className="space-y-1">
+                                <div className="flex justify-between text-[9px] font-bold leading-none">
+                                  <span className="text-[#f4c2c2] flex items-center gap-1">
+                                    <span className="w-1.5 h-1.5 rounded-full bg-[#cc0000]"></span> To Do ({todo})
+                                  </span>
+                                  <span className="text-white font-mono">{todoPct}%</span>
+                                </div>
+                                <div className="w-full bg-[#101415] rounded-full h-1 overflow-hidden">
+                                  <div className="bg-[#cc0000] h-full" style={{ width: `${todoPct}%` }}></div>
+                                </div>
+                              </div>
+
+                              <div className="space-y-1">
+                                <div className="flex justify-between text-[9px] font-bold leading-none">
+                                  <span className="text-[#ffe599] flex items-center gap-1">
+                                    <span className="w-1.5 h-1.5 rounded-full bg-[#f1c232]"></span> In Progress ({inProgress})
+                                  </span>
+                                  <span className="text-white font-mono">{inProgressPct}%</span>
+                                </div>
+                                <div className="w-full bg-[#101415] rounded-full h-1 overflow-hidden">
+                                  <div className="bg-[#f1c232] h-full" style={{ width: `${inProgressPct}%` }}></div>
+                                </div>
+                              </div>
+
+                              <div className="space-y-1">
+                                <div className="flex justify-between text-[9px] font-bold leading-none">
+                                  <span className="text-[#b6d7a8] flex items-center gap-1">
+                                    <span className="w-1.5 h-1.5 rounded-full bg-[#38761d]"></span> Completed ({completed})
+                                  </span>
+                                  <span className="text-white font-mono">{completedPct}%</span>
+                                </div>
+                                <div className="w-full bg-[#101415] rounded-full h-1 overflow-hidden">
+                                  <div className="bg-[#38761d] h-full" style={{ width: `${completedPct}%` }}></div>
+                                </div>
+                              </div>
+                            </>
+                          );
+                        })()}
+                      </div>
+                    </div>
+
+                  </div>
+                </div>
+              )}
+            </>
           )}
 
         </main>

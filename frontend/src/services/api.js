@@ -602,4 +602,14 @@ export const authService = {
       });
     },
   },
+  reportService: {
+    async getSummary(accessToken) {
+      return request('/reports/summary', {
+        method: 'GET',
+        headers: {
+          'Authorization': `Bearer ${accessToken}`,
+        },
+      });
+    },
+  },
 };
